@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.superpowers
+.screens
+test-results
+playwright-report
+*.log
+comprovantes
