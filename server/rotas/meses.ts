@@ -1,5 +1,5 @@
 import { Hono } from "hono"
-import { acertoDoMes, mesValido, statusConta, totaisDoMes } from "../../shared/dinheiro.ts"
+import { acertoDoMes, mesSeguinte, mesValido, statusConta, totaisDoMes } from "../../shared/dinheiro.ts"
 import { outra, type ResumoMes } from "../../shared/tipos.ts"
 import type { Ambiente } from "../auth.ts"
 import { erroCampo } from "../http.ts"
@@ -37,6 +37,29 @@ export function rotasMeses(deps: Deps) {
       porCategoria: [...porCat].map(([categoria, centavos]) => ({ categoria, centavos })).sort((a, b) => b.centavos - a.centavos),
     }
     return c.json(resumo)
+  })
+
+  r.post("/:mes/fechar", async (c) => {
+    const mes = c.req.param("mes")
+    if (!mesValido(mes)) return erroCampo(c, "mes", "Mês inválido.")
+    const seguinte = mesSeguinte(mes)
+    const copiadas = await sql.begin(async (tx) => {
+      // Fixas e parcelas não terminadas vão para o mês seguinte, sem pagamentos. Idempotente por (origem_conta_id, mes).
+      const novas = await tx`
+        insert into conta (mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
+          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id)
+        select ${seguinte}, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo,
+          case when tipo = 'parcelada' then parcela_atual + 1 end, parcelas_total,
+          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, id
+        from conta
+        where mes = ${mes} and excluida_em is null
+          and (tipo = 'fixa' or (tipo = 'parcelada' and parcela_atual < parcelas_total))
+        on conflict (origem_conta_id, mes) do nothing
+        returning id`
+      await tx`insert into mes_fechado (mes) values (${mes}) on conflict (mes) do nothing`
+      return novas.length
+    })
+    return c.json({ copiadas, mesSeguinte: seguinte })
   })
 
   return r

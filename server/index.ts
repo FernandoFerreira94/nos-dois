@@ -11,6 +11,7 @@ import { rotasMeses } from "./rotas/meses.ts"
 import { rotasCatalogo } from "./rotas/catalogo.ts"
 import { rotasPagamentos } from "./rotas/pagamentos.ts"
 import { rotasPush } from "./rotas/push.ts"
+import { rotasAcerto } from "./rotas/acerto.ts"
 
 export type Deps = {
   sql: Sql
@@ -50,6 +51,7 @@ export function criarApp(deps: Deps): Hono {
   api.use("*", exigirCodigo(deps.sql, deps.agora))
   api.route("/casal", rotasCasal(deps))
   api.route("/meses", rotasMeses(deps))
+  api.route("/meses", rotasAcerto(deps))
   api.route("/contas", rotasContas(deps))
   api.route("/", rotasCatalogo(deps))
   api.route("/", rotasPagamentos(deps))
