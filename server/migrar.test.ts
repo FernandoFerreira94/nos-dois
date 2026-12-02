@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest"
 import type { Sql } from "postgres"
 import { bancoDeTeste } from "./teste-db.ts"
-import { migrar } from "./migrar.ts"
+import { migrar, codigoInicial } from "./migrar.ts"
+import { hashCodigo } from "./codigo.ts"
 import { seedDemo } from "./seed-demo.ts"
 
 let sql: Sql, fim: () => Promise<void>
@@ -29,5 +30,15 @@ describe("migrar", () => {
     const [{ total }] = await sql`select sum(valor_centavos)::int total from pagamento`
     expect(contas).toBe(11)
     expect(total).toBe(17024)
+  })
+  it("codigoInicial grava o hash só quando o casal ainda não existe", async () => {
+    const h1 = hashCodigo("primeiro-codigo-do-casal"), h2 = hashCodigo("outro")
+    expect(await codigoInicial(sql, h1)).toBe(true)
+    expect(await codigoInicial(sql, h2)).toBe(false)
+    const [{ codigo_hash }] = await sql`select codigo_hash from casal where id = 1`
+    expect(codigo_hash).toBe(h1)
+  })
+  it("codigoInicial recusa hash que não é SHA-256 hex", async () => {
+    await expect(codigoInicial(sql, "texto-puro")).rejects.toThrow()
   })
 })

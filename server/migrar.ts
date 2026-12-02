@@ -24,6 +24,16 @@ export async function migrar(sql: Sql): Promise<string[]> {
   return aplicadas
 }
 
+/**
+ * Primeiro código do casal sem acesso direto ao banco: recebe só o SHA-256 (hex) do código,
+ * vindo de CODIGO_HASH_INICIAL. Não sobrescreve um casal que já existe. Devolve se gravou.
+ */
+export async function codigoInicial(sql: Sql, hash: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("CODIGO_HASH_INICIAL precisa ser SHA-256 em hex (64 caracteres)")
+  const r = await sql`insert into casal (id, codigo_hash) values (1, ${hash}) on conflict (id) do nothing`
+  return r.count === 1
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { conectar } = await import("./db.ts")
   const url = process.env.DATABASE_URL
@@ -31,5 +41,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const sql = conectar(url)
   const feitas = await migrar(sql)
   console.log(feitas.length ? `migrações aplicadas: ${feitas.join(", ")}` : "banco em dia")
+  const hash = process.env.CODIGO_HASH_INICIAL?.trim()
+  if (hash && (await codigoInicial(sql, hash))) console.log("código inicial do casal gravado")
   await sql.end()
 }
