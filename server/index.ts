@@ -4,6 +4,8 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Sql } from "postgres"
 import type { EnviarPush } from "./tipos-push.ts"
+import { exigirCodigo, type Ambiente } from "./auth.ts"
+import { rotasCasal } from "./rotas/casal.ts"
 
 export type Deps = {
   sql: Sql
@@ -35,7 +37,13 @@ export function criarApp(deps: Deps): Hono {
   const dirWeb = path.resolve(deps.dirWeb ?? path.join(RAIZ, "dist/web"))
 
   app.get("/api/health", (c) => c.json({ ok: true }))
-  app.all("/api/*", (c) => c.json({ mensagem: "não encontrado" }, 404))
+  app.get("/api/push/chave", (c) => c.json({ chave: deps.vapidPublica ?? "" }))
+
+  const api = new Hono<Ambiente>()
+  api.use("*", exigirCodigo(deps.sql, deps.agora))
+  api.route("/casal", rotasCasal(deps))
+  api.all("*", (c) => c.json({ mensagem: "não encontrado" }, 404))
+  app.route("/api", api)
 
   // Estáticos do PWA + fallback de SPA.
   app.get("*", (c) => {

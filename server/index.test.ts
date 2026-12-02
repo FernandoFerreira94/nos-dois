@@ -33,9 +33,9 @@ describe("servidor", () => {
     expect(await res.text()).toContain("<title>Nós Dois</title>")
   })
 
-  it("rota /api desconhecida responde 404 em JSON", async () => {
+  it("rota /api sem código responde 401 (não cai no fallback)", async () => {
     const res = await criarApp(deps()).request("/api/nada")
-    expect(res.status).toBe(404)
+    expect(res.status).toBe(401)
   })
 })
 
