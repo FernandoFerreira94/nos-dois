@@ -4,13 +4,13 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Sql } from "postgres"
 import type { EnviarPush } from "./tipos-push.ts"
-import type { Conta, Pessoa } from "../shared/tipos.ts"
 import { exigirCodigo, type Ambiente } from "./auth.ts"
 import { rotasCasal } from "./rotas/casal.ts"
 import { rotasContas } from "./rotas/contas.ts"
 import { rotasMeses } from "./rotas/meses.ts"
 import { rotasCatalogo } from "./rotas/catalogo.ts"
 import { rotasPagamentos } from "./rotas/pagamentos.ts"
+import { rotasPush } from "./rotas/push.ts"
 
 export type Deps = {
   sql: Sql
@@ -20,8 +20,6 @@ export type Deps = {
   /** Pasta do build do PWA. Padrão: dist/web. */
   dirWeb?: string
   vapidPublica?: string
-  /** Chamado depois de gravar um pagamento (a Tarefa 8 liga o aviso aqui). Não deve lançar. */
-  aoPagar?: (quem: Pessoa, conta: Conta, valor: number, restante: number | null) => void
   /** Chave Pix de cada um (PIX_FERNANDO / PIX_FERNANDA). */
   pix?: { fernando: string | null; fernanda: string | null }
 }
@@ -55,6 +53,7 @@ export function criarApp(deps: Deps): Hono {
   api.route("/contas", rotasContas(deps))
   api.route("/", rotasCatalogo(deps))
   api.route("/", rotasPagamentos(deps))
+  api.route("/push", rotasPush(deps))
   api.all("*", (c) => c.json({ mensagem: "não encontrado" }, 404))
   app.route("/api", api)
 

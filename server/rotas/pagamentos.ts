@@ -6,6 +6,7 @@ import { formatoDaImagem, gravarComprovante, idDeComprovanteValido, LIMITE_BYTES
 import { UUID, erroCampo, lerJson, mesFechado } from "../http.ts"
 import type { Deps } from "../index.ts"
 import { buscarConta } from "../repo.ts"
+import { avisarParceiro } from "../push.ts"
 
 const DATA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
@@ -53,7 +54,11 @@ export function rotasPagamentos(deps: Deps) {
         return { conta: depois, pagamento: depois.pagamentos.find((p) => p.id === id)! }
       })
       const status = statusConta(resultado.conta)
-      deps.aoPagar?.(pessoa, resultado.conta, resultado.pagamento.valorCentavos, status.restanteCentavos)
+      // Sem await: o aviso nunca atrasa nem derruba a resposta.
+      void avisarParceiro(sql, deps.enviarPush, pessoa, {
+        tipo: "pagamento", quem: pessoa, conta: resultado.conta.descricao, valor: resultado.pagamento.valorCentavos,
+        restante: status.restanteCentavos, mes: resultado.conta.mes,
+      }).catch(() => {})
       return c.json({ pagamento: resultado.pagamento, status }, 201)
     } catch (e) {
       if (e instanceof Recusa) return c.json(e.corpo, e.status)
