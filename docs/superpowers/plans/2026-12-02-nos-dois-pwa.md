@@ -68,7 +68,7 @@ nos-dois/
 
 ---
 
-### Tarefa 1: Esqueleto do repositório e servidor de pé
+### Task 1: Esqueleto do repositório e servidor de pé
 
 **Arquivos:**
 - Criar: `package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `server/index.ts`, `server/env.ts`, `web/index.html`, `web/main.tsx`, `.env.example`, `.gitignore`, `CLAUDE.md` (o modelo `docs/modelos/CLAUDE.md` do webcode-design, preenchido com tema `nos-dois` e blueprint `mobile-app`)
@@ -85,7 +85,7 @@ nos-dois/
 - [ ] **Passo 4:** `npx vitest run server/index.test.ts` → PASS. `npm run typecheck` → sem erros.
 - [ ] **Passo 5:** commit `chore: esqueleto Vite + Hono`.
 
-### Tarefa 2: Tema Grafite e brasa e componentes @webcode
+### Task 2: Tema Grafite e brasa e componentes @webcode
 
 **Arquivos:**
 - Criar: `components.json` (com `"registries": { "@webcode": "https://webcode-design.vercel.app/r/{name}.json" }`), `web/estilos.css`, `web/components/ui/*`
@@ -102,7 +102,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS. `npm run build` → sem erros.
 - [ ] **Passo 5:** commit `feat: tema Grafite e brasa + componentes @webcode`.
 
-### Tarefa 3: Regras de dinheiro (funções puras)
+### Task 3: Regras de dinheiro (funções puras)
 
 **Arquivos:**
 - Criar: `shared/tipos.ts`, `shared/dinheiro.ts`, `shared/fixtures.ts` (exporta `DEZEMBRO: Conta[]` e `JANEIRO: Conta[]` com os dados reais do Notion; reaproveitados pelo `seedDemo` e pelos testes)
@@ -142,7 +142,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: regras de divisão, status e acerto`.
 
-### Tarefa 4: Banco, migração e dados iniciais
+### Task 4: Banco, migração e dados iniciais
 
 **Arquivos:**
 - Criar: `server/db.ts`, `server/migrar.ts`, `server/migracoes/001_inicial.sql`, `server/seed-demo.ts`
@@ -166,7 +166,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: schema inicial`.
 
-### Tarefa 5: Código do casal, autenticação e rate limit
+### Task 5: Código do casal, autenticação e rate limit
 
 **Arquivos:**
 - Criar: `server/codigo.ts`, `server/auth.ts`, `server/rotas/casal.ts`
@@ -189,7 +189,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: acesso pelo código do casal`.
 
-### Tarefa 6: API de meses e contas
+### Task 6: API de meses e contas
 
 **Arquivos:**
 - Criar: `server/rotas/meses.ts`, `server/rotas/contas.ts`, `server/rotas/catalogo.ts`
@@ -216,7 +216,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: API de contas e meses`.
 
-### Tarefa 7: Pagamentos e comprovante
+### Task 7: Pagamentos e comprovante
 
 **Arquivos:**
 - Criar: `server/rotas/pagamentos.ts`, `server/comprovantes.ts`
@@ -243,7 +243,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: pagamentos parciais e comprovante`.
 
-### Tarefa 8: Push entre o casal (servidor)
+### Task 8: Push entre o casal (servidor)
 
 **Arquivos:**
 - Criar: `shared/aviso.ts`, `server/push.ts`, `server/rotas/push.ts`
@@ -268,7 +268,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: aviso por push para o parceiro`.
 
-### Tarefa 9: Acerto e fechar mês
+### Task 9: Acerto e fechar mês
 
 **Arquivos:**
 - Criar: `server/rotas/acerto.ts`, e adicionar `POST /api/meses/:mes/fechar` em `server/rotas/meses.ts`
@@ -290,7 +290,7 @@ nos-dois/
 - [ ] **Passo 4:** teste → PASS.
 - [ ] **Passo 5:** commit `feat: acerto e fechar mês`.
 
-### Tarefa 10: PWA (manifest, service worker e recebimento do push)
+### Task 10: PWA (manifest, service worker e recebimento do push)
 
 **Arquivos:**
 - Modificar: `vite.config.ts` (`VitePWA({ strategies: "injectManifest", srcDir: "web", filename: "sw.ts", manifest: {...} })`)
@@ -308,7 +308,7 @@ nos-dois/
 - [ ] **Passo 4:** `npx vitest run web/sw.test.ts && npm run build && npx playwright test e2e/pwa.spec.ts` → PASS.
 - [ ] **Passo 5:** commit `feat: PWA instalável com push`.
 
-### Tarefa 11: Sessão, "Quem é você?" e Ajustes (com avisos)
+### Task 11: Sessão, "Quem é você?" e Ajustes (com avisos)
 
 **Arquivos:**
 - Criar: `web/lib/sessao.ts`, `web/lib/api.ts`, `web/lib/push.ts`, `web/lib/navegacao.ts`, `web/app.tsx`, `web/telas/quem-e-voce.tsx`, `web/telas/ajustes.tsx`
@@ -331,7 +331,7 @@ nos-dois/
 - [ ] **Passo 4:** testes → PASS.
 - [ ] **Passo 5:** commit `feat: entrada pelo código e ajustes de avisos`.
 
-### Tarefa 12: Telas Início, Contas, Nova conta, Pagar e Resumo ligadas à API
+### Task 12: Telas Início, Contas, Nova conta, Pagar e Resumo ligadas à API
 
 **Arquivos:**
 - Criar: `web/telas/{inicio,contas,nova-conta,pagar-sheet,resumo}.tsx`, `web/lib/use-mes.ts`
@@ -363,7 +363,7 @@ nos-dois/
 - [ ] **Passo 4:** os testes → PASS.
 - [ ] **Passo 5:** commit `feat: telas do app ligadas à API`.
 
-### Tarefa 13: Publicar na Railway e testar o push entre os dois iPhones
+### Task 13: Publicar na Railway e testar o push entre os dois iPhones
 
 **Arquivos:**
 - Criar: `railway.json` (build `npm ci && npm run build`, start `npm run migrar && npm start`, healthcheck `/api/health`), `docs/publicar.md`
