@@ -11,6 +11,7 @@ export async function criarDeps(env: Env): Promise<Deps> {
     agora: () => new Date(),
     dirComprovantes: env.DIR_COMPROVANTES,
     vapidPublica: env.VAPID_PUBLIC_KEY,
+    pix: { fernando: process.env.PIX_FERNANDO || null, fernanda: process.env.PIX_FERNANDA || null },
     enviarPush: async (sub, payload) => {
       if (process.env.PUSH_FAKE === "1") {
         console.log("[push fake]", sub.endpoint, payload)

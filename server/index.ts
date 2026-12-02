@@ -6,6 +6,9 @@ import type { Sql } from "postgres"
 import type { EnviarPush } from "./tipos-push.ts"
 import { exigirCodigo, type Ambiente } from "./auth.ts"
 import { rotasCasal } from "./rotas/casal.ts"
+import { rotasContas } from "./rotas/contas.ts"
+import { rotasMeses } from "./rotas/meses.ts"
+import { rotasCatalogo } from "./rotas/catalogo.ts"
 
 export type Deps = {
   sql: Sql
@@ -15,6 +18,8 @@ export type Deps = {
   /** Pasta do build do PWA. Padrão: dist/web. */
   dirWeb?: string
   vapidPublica?: string
+  /** Chave Pix de cada um (PIX_FERNANDO / PIX_FERNANDA). */
+  pix?: { fernando: string | null; fernanda: string | null }
 }
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -42,6 +47,9 @@ export function criarApp(deps: Deps): Hono {
   const api = new Hono<Ambiente>()
   api.use("*", exigirCodigo(deps.sql, deps.agora))
   api.route("/casal", rotasCasal(deps))
+  api.route("/meses", rotasMeses(deps))
+  api.route("/contas", rotasContas(deps))
+  api.route("/", rotasCatalogo(deps))
   api.all("*", (c) => c.json({ mensagem: "não encontrado" }, 404))
   app.route("/api", api)
 

@@ -47,3 +47,26 @@ export const PESSOAS: Record<Pessoa, { nome: string; sigla: string }> = {
 }
 
 export const outra = (p: Pessoa): Pessoa => (p === "fernando" ? "fernanda" : "fernando")
+
+export type ContaComStatus = Conta & StatusConta
+
+export type ResumoMes = {
+  mes: string
+  fechado: boolean
+  contas: ContaComStatus[]
+  totais: Totais
+  acerto: Acerto
+  acertado: boolean
+  parceiroComAvisos: boolean
+  porCategoria: { categoria: string; centavos: number }[]
+}
+
+export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda">
+
+export type Catalogo = {
+  origens: { id: string; nome: string }[]
+  categorias: { id: string; nome: string }[]
+  pix: Record<Pessoa, string | null>
+}
+
+export type ErroCampo = { campo: string; mensagem: string }
