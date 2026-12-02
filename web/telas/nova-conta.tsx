@@ -1,0 +1,236 @@
+import * as React from "react"
+import { XIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { InputCurrency } from "@/components/ui/input-currency"
+import { ListGroup, ListRow } from "@/components/ui/list-group"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { NavigationBar } from "@/components/ui/navigation-bar"
+import { QuantityStepper } from "@/components/ui/quantity-stepper"
+import { SegmentedBar } from "@/components/ui/segmented-bar"
+import { SelectList } from "@/components/ui/select-list"
+import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { brl, dividir as dividirValor, mesDe } from "../../shared/dinheiro.ts"
+import type { Conta, Divisao, NovaConta as Nova, Pessoa, Repeticao } from "../../shared/tipos.ts"
+import { api, ErroApi } from "../lib/api.ts"
+import { navegar, useLocal } from "../lib/navegacao.ts"
+import { sessaoAtual } from "../lib/sessao.ts"
+import { recarregarCatalogo, useCatalogo } from "../lib/use-catalogo.ts"
+import { Link, PersonDot, Screen } from "../ui/shell.tsx"
+
+type TipoDivisao = "50_50" | "percentual" | "valor"
+const NOVA_ORIGEM = "__nova__"
+
+export function NovaConta() {
+  const { params } = useLocal()
+  const mesQ = params.get("mes")
+  const editarId = params.get("editar")
+  const catalogo = useCatalogo()
+
+  const [mes, setMes] = React.useState(mesQ ?? mesDe(new Date()))
+  const [valor, setValor] = React.useState<number | null>(null)
+  const [descricao, setDescricao] = React.useState("")
+  const [quem, setQuem] = React.useState<Pessoa>(sessaoAtual()?.pessoa ?? "fernando")
+  const [origem, setOrigem] = React.useState<string>("")
+  const [novaOrigem, setNovaOrigem] = React.useState("")
+  const [vencimento, setVencimento] = React.useState("")
+  const [repetir, setRepetir] = React.useState<Repeticao["tipo"]>("avulsa")
+  const [parcela, setParcela] = React.useState(1)
+  const [parcelas, setParcelas] = React.useState(10)
+  const [dividir, setDividir] = React.useState(true)
+  const [tipoDivisao, setTipoDivisao] = React.useState<TipoDivisao>("50_50")
+  const [pct, setPct] = React.useState(50)
+  const [parteFernando, setParteFernando] = React.useState<number | null>(null)
+  const [erro, setErro] = React.useState<{ campo?: string; mensagem: string } | null>(null)
+  const [salvando, setSalvando] = React.useState(false)
+
+  // Edição: carrega a conta do mês e preenche.
+  React.useEffect(() => {
+    if (!editarId || !mesQ) return
+    api<{ contas: Conta[] }>(`/api/meses/${mesQ}`).then((r) => {
+      const c = r.contas.find((x) => x.id === editarId)
+      if (!c) return
+      setMes(c.mes)
+      setValor(c.valorCentavos)
+      setDescricao(c.descricao)
+      setQuem(c.pagador)
+      setOrigem(c.origemId ?? "")
+      setVencimento(c.vencimentoDia ? String(c.vencimentoDia) : "")
+      setRepetir(c.repeticao.tipo)
+      if (c.repeticao.tipo === "parcelada") {
+        setParcela(c.repeticao.atual)
+        setParcelas(c.repeticao.total)
+      }
+      setDividir(c.divisao.tipo !== "nenhuma")
+      if (c.divisao.tipo !== "nenhuma") setTipoDivisao(c.divisao.tipo)
+      if (c.divisao.tipo === "percentual") setPct(c.divisao.fernandoPct)
+      if (c.divisao.tipo === "valor") setParteFernando(c.divisao.fernandoCentavos)
+    }, () => {})
+  }, [editarId, mesQ])
+
+  const divisao: Divisao = !dividir ? { tipo: "nenhuma" }
+    : tipoDivisao === "percentual" ? { tipo: "percentual", fernandoPct: pct }
+    : tipoDivisao === "valor" ? { tipo: "valor", fernandoCentavos: parteFernando ?? 0 }
+    : { tipo: "50_50" }
+  const v = valor ?? 0
+  let partes = { fernando: 0, fernanda: 0 }
+  try {
+    partes = dividirValor(v, divisao, quem)
+  } catch {
+    partes = { fernando: Math.min(parteFernando ?? 0, v), fernanda: Math.max(0, v - (parteFernando ?? 0)) }
+  }
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault()
+    setErro(null)
+    setSalvando(true)
+    try {
+      let origemId: string | null = origem || null
+      if (origem === NOVA_ORIGEM) {
+        const nome = novaOrigem.trim()
+        if (!nome) throw new ErroApi(422, "Dê um nome para a nova origem.", "origemId")
+        origemId = (await api<{ id: string }>("/api/origens", { method: "POST", json: { nome } })).id
+        void recarregarCatalogo()
+      }
+      const repeticao: Repeticao = repetir === "parcelada" ? { tipo: "parcelada", atual: parcela, total: parcelas } : { tipo: repetir }
+      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valor, pagador: quem, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
+      await api(editarId ? `/api/contas/${editarId}` : "/api/contas", { method: editarId ? "PATCH" : "POST", json: corpo })
+      capsule.success(editarId ? "Conta atualizada" : "Conta salva")
+      navegar(`/contas?mes=${mes}`, { substituir: true })
+    } catch (x) {
+      const e = x as ErroApi
+      setErro({ campo: e.campo, mensagem: e.mensagem })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const erroDe = (campo: string) => (erro?.campo === campo ? erro.mensagem : null)
+
+  return (
+    <Screen withTabBar={false}>
+      <NavigationBar
+        title={editarId ? "Editar conta" : "Nova conta"}
+        leading={
+          <Button asChild variant="ghost" size="sm" className="text-brand">
+            <Link to={`/contas?mes=${mes}`}><XIcon aria-hidden /> Cancelar</Link>
+          </Button>
+        }
+      />
+      <form className="grid grid-cols-1 gap-6 px-4 pt-4" onSubmit={salvar} noValidate>
+        <Field className="justify-items-center text-center" data-invalid={erroDe("valorCentavos") ? true : undefined}>
+          <FieldLabel htmlFor="valor" className="text-muted-foreground">Valor</FieldLabel>
+          <div className="flex items-baseline justify-center gap-1">
+            <span aria-hidden className="text-2xl font-semibold text-muted-foreground">R$</span>
+            <InputCurrency id="valor" prefix="" value={valor} onValueChange={setValor} className="[&_input]:h-16 [&_input]:min-w-[3ch] [&_input]:border-0 [&_input]:bg-transparent [&_input]:!px-0 [&_input]:text-5xl [&_input]:font-semibold [&_input]:tracking-tight [&_input]:shadow-none [&_input]:[field-sizing:content] [&>span]:hidden" />
+          </div>
+          {erroDe("valorCentavos") && <FieldError>{erroDe("valorCentavos")}</FieldError>}
+          {!valor && <p className="text-sm text-muted-foreground">Sem valor ainda? Deixe zerado e informe ao pagar.</p>}
+        </Field>
+
+        <Field data-invalid={erroDe("descricao") ? true : undefined}>
+          <FieldLabel htmlFor="descricao">Descrição</FieldLabel>
+          <Input id="descricao" value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={80} placeholder="Ex.: Nubank, gasolina, mercado" aria-invalid={erroDe("descricao") ? true : undefined} className="h-(--wc-mobile-control-md) rounded-2xl" />
+          {erroDe("descricao") && <FieldError>{erroDe("descricao")}</FieldError>}
+        </Field>
+
+        <Field>
+          <FieldLabel id="quem-label">Quem paga</FieldLabel>
+          <ToggleGroup type="single" variant="segmented" value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
+            <ToggleGroupItem value="fernando" className="flex-1"><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
+            <ToggleGroupItem value="fernanda" className="flex-1"><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
+
+        <ListGroup title="Detalhes" className="[&_ul]:shadow-wc">
+          <SelectList
+            title="Onde"
+            mode="menu"
+            placeholder="Nenhum"
+            value={origem}
+            onValueChange={setOrigem}
+            options={[{ value: "", label: "Nenhum" }, ...(catalogo?.origens ?? []).map((o) => ({ value: o.id, label: o.nome })), { value: NOVA_ORIGEM, label: "+ Nova" }]}
+          />
+          {origem === NOVA_ORIGEM && (
+            <li className="px-4 py-3">
+              <Input aria-label="Nome da nova origem" autoFocus value={novaOrigem} onChange={(e) => setNovaOrigem(e.target.value)} maxLength={40} placeholder="Ex.: Inter" className="h-(--wc-mobile-control-md) rounded-2xl" />
+            </li>
+          )}
+          <ListRow
+            title={<label htmlFor="venc">Vencimento</label>}
+            accessory={
+              <NativeSelect id="venc" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className="w-32">
+                <NativeSelectOption value="">Sem dia</NativeSelectOption>
+                {Array.from({ length: 31 }, (_, d) => (
+                  <NativeSelectOption key={d} value={d + 1}>Dia {d + 1}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            }
+          />
+          <SelectList
+            title="Repetir"
+            mode="inline"
+            value={repetir}
+            onValueChange={(x) => setRepetir(x as Repeticao["tipo"])}
+            options={[
+              { value: "avulsa", label: "Só este mês" },
+              { value: "fixa", label: "Fixa mensal" },
+              { value: "parcelada", label: "Parcelada", description: "Avança a parcela ao fechar o mês" },
+            ]}
+          />
+          {repetir === "parcelada" && (
+            <>
+              <ListRow title="Parcela atual" accessory={<QuantityStepper label="Parcela atual" value={parcela} onValueChange={setParcela} min={1} max={parcelas} size="sm" />} />
+              <ListRow title="Total de parcelas" accessory={<QuantityStepper label="Total de parcelas" value={parcelas} onValueChange={setParcelas} min={parcela} max={99} size="sm" />} />
+            </>
+          )}
+        </ListGroup>
+
+        <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? "Entra no acerto do mês." : "Fica toda com quem paga.")}>
+          <ListRow title={<label htmlFor="dividir">Dividir conta</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />
+          {dividir && (
+            <li className="grid gap-4 px-4 py-4">
+              <ToggleGroup type="single" variant="segmented" value={tipoDivisao} onValueChange={(x) => x && setTipoDivisao(x as TipoDivisao)} aria-label="Como dividir" className="w-full">
+                <ToggleGroupItem value="50_50" className="flex-1">50/50</ToggleGroupItem>
+                <ToggleGroupItem value="percentual" className="flex-1">Proporcional</ToggleGroupItem>
+                <ToggleGroupItem value="valor" className="flex-1">Valor</ToggleGroupItem>
+              </ToggleGroup>
+              {tipoDivisao === "percentual" && (
+                <Slider aria-label="Parte do Fernando em %" value={[pct]} onValueChange={([x]) => setPct(x)} min={0} max={100} step={5} showValue formatValue={(x) => `Fernando ${x}%`} />
+              )}
+              {tipoDivisao === "valor" && (
+                <Field>
+                  <FieldLabel htmlFor="parte-f">Parte do Fernando</FieldLabel>
+                  <InputCurrency id="parte-f" value={parteFernando} onValueChange={setParteFernando} max={v} className="h-(--wc-mobile-control-md) rounded-2xl" />
+                </Field>
+              )}
+              {v > 0 && <SegmentedBar
+                label="Parte de cada um"
+                segments={[
+                  { label: "Fernando", value: partes.fernando, color: 1 },
+                  { label: "Fernanda", value: partes.fernanda, color: 2 },
+                ]}
+                valueFormatter={(x) => brl(x)}
+                showValue
+              />}
+            </li>
+          )}
+        </ListGroup>
+
+        {erro && !["valorCentavos", "descricao", "divisao"].includes(erro.campo ?? "") && (
+          <p role="alert" className="text-sm text-destructive">{erro.mensagem}</p>
+        )}
+
+        <Button type="submit" size="lg" shape="pill" loading={salvando} className="h-(--wc-mobile-control-lg) w-full text-base" disabled={!descricao.trim()}>
+          Salvar conta
+        </Button>
+      </form>
+      <CapsuleToastHost />
+    </Screen>
+  )
+}

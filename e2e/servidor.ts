@@ -19,6 +19,8 @@ async function zerar() {
   await migrar(sql)
   await seedDemo(sql)
   await sql`insert into casal (id, codigo_hash) values (1, ${hashCodigo(CODIGO_E2E)})`
+  // Uma inscrição de push da Fernanda (o push é falso: só guarda o aviso).
+  await sql`insert into push_subscription (pessoa_id, endpoint, p256dh, auth) values ('fernanda', 'https://push.e2e/fernanda', 'p', 'a')`
 }
 await zerar()
 

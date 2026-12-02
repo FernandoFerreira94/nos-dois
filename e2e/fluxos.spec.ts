@@ -1,0 +1,83 @@
+import { test, expect, type Page } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+
+const CODIGO = "codigo-e2e-nos-dois-xyz"
+const nbsp = (s: string) => s.replace(/ /g, "[\\s\\u00a0]")
+
+async function entrar(page: Page, pessoa: "fernando" | "fernanda" = "fernando") {
+  await page.goto("/entrar")
+  await page.evaluate(([c, p]) => localStorage.setItem("nd-sessao", JSON.stringify({ codigo: c, pessoa: p })), [CODIGO, pessoa])
+}
+
+test.beforeAll(async ({ request }) => {
+  await request.post("/__e2e/zerar")
+})
+
+test("Início de dezembro com os totais reais", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/?mes=2026-12")
+  await expect(page.getByTestId("total")).toHaveText(new RegExp(nbsp("R\\$ 737,24")))
+  await expect(page.getByText(new RegExp(nbsp("Pago R\\$ 170,24")))).toBeVisible()
+  await expect(page.getByText(new RegExp(nbsp("Fernando deve para Fernanda R\\$ 56,62")))).toBeVisible()
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await expect(page.getByTestId("total")).toHaveText(new RegExp(nbsp("R\\$ 897,13")))
+})
+
+test("nova conta aparece em Contas como Pendente", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2026-12")
+  await page.getByLabel("Valor", { exact: true }).fill("5000")
+  await page.getByLabel("Descrição").fill("Mercado")
+  await page.getByRole("radio", { name: /Fernando/ }).first().click()
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2026-12/)
+  const linha = page.getByRole("button", { name: /^Mercado\b/ })
+  await expect(linha).toContainText(/R\$\s50,00/)
+  await expect(linha).toContainText("Pendente")
+})
+
+test("pagar parte do Nubank mostra o que falta e avisa a Fernanda", async ({ page, request }) => {
+  await entrar(page)
+  await page.goto("/contas?mes=2026-12")
+  await page.getByRole("button", { name: /^Nubank\b/ }).click()
+  const valor = page.getByLabel("Valor pago")
+  await valor.fill("3000")
+  await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
+  await expect(page.getByRole("button", { name: /^Nubank\b/ })).toContainText(/Falta R\$\s37,00/)
+  const avisos = await (await request.get("/__e2e/avisos")).json()
+  expect(avisos.map((a: { aviso: { titulo: string } }) => a.aviso.titulo)).toContain("Fernando pagou Nubank")
+})
+
+test("fechar dezembro leva fixas e parcelas para janeiro", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/resumo?mes=2026-12")
+  await page.getByRole("button", { name: "Fechar dezembro" }).click()
+  await page.getByRole("button", { name: "Fechar mês" }).click()
+  await expect(page.getByText("Dezembro fechado").first()).toBeVisible()
+  await page.goto("/contas?mes=2027-01")
+  await expect(page.getByRole("button", { name: /^Empréstimo\b/ })).toContainText("parcela 4/10")
+})
+
+test("código trocado num aparelho configurado volta para Quem é você", async ({ page }) => {
+  await page.goto("/entrar")
+  await page.evaluate(() => localStorage.setItem("nd-sessao", JSON.stringify({ codigo: "velho", pessoa: "fernanda" })))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Quem é você?" })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem("nd-sessao"))).toBeNull()
+})
+
+for (const modo of ["dark", "light"] as const) {
+  for (const rota of ["/entrar", "/?mes=2026-12", "/contas?mes=2026-12", "/nova?mes=2026-12", "/resumo?mes=2026-12", "/ajustes"]) {
+    test(`acessível e sem rolagem lateral: ${rota} (${modo})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: modo, reducedMotion: "reduce" })
+      if (rota !== "/entrar") await entrar(page)
+      await page.goto(rota)
+      await page.waitForLoadState("networkidle")
+      await page.waitForTimeout(300)
+      const r = await new AxeBuilder({ page: page as never }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([])
+      const largura = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(largura).toBeLessThanOrEqual(390)
+    })
+  }
+}

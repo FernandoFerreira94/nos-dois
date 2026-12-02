@@ -25,7 +25,7 @@ const RODAPE: Record<EstadoAvisos, string> = {
 }
 
 export function Ajustes() {
-  const sessao = sessaoAtual()!
+  const sessao = sessaoAtual() ?? { codigo: "", pessoa: "fernando" as const }
   const parceiro = PESSOAS[outra(sessao.pessoa)].nome
   const [estado, setEstado] = React.useState<EstadoAvisos | null>(null)
   const [ocupado, setOcupado] = React.useState(false)
@@ -82,11 +82,10 @@ export function Ajustes() {
           </div>
         </Card>
 
-        <ListGroup title="Avisos" footer={estado ? RODAPE[estado] : undefined} className="[&_ul]:shadow-wc">
+        <ListGroup title="Avisos" footer={`Receba um aviso no celular quando ${parceiro} pagar uma conta.${estado ? ` ${RODAPE[estado]}` : ""}`} className="[&_ul]:shadow-wc">
           <ListRow
             icon={<BellRingIcon />}
             title={<label htmlFor="avisos">Avisos de pagamento</label>}
-            subtitle={`Receba um aviso no celular quando ${parceiro} pagar uma conta.`}
             accessory={
               <Switch
                 id="avisos"

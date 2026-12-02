@@ -11,6 +11,18 @@
     <link rel="apple-touch-icon" href="/icones/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Nós Dois</title>
+    <script>
+      // Abre no escuro; segue o claro só quando o sistema pede claro.
+      ;(function () {
+        var m = window.matchMedia("(prefers-color-scheme: light)")
+        function aplicar() {
+          document.documentElement.classList.toggle("dark", !m.matches)
+          document.documentElement.style.colorScheme = m.matches ? "light" : "dark"
+        }
+        aplicar()
+        m.addEventListener("change", aplicar)
+      })()
+    </script>
   </head>
   <body>
     <div id="raiz"></div>
