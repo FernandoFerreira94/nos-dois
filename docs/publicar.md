@@ -24,7 +24,7 @@ Trocar as chaves VAPID depois invalida todas as inscrições: os dois precisam l
 1. `curl https://<domínio>/api/health` → `{"ok":true}`.
 2. `railway run npm run codigo:novo` → mostra o código do casal **uma vez**. Entregue aos dois por canal privado (não pelo grupo).
 3. Alternativa sem acesso ao banco: gere um código com `node -e` (16 bytes base64url), ponha só o SHA-256 dele em `CODIGO_HASH_INICIAL`; o `migrar` grava se ainda não houver casal. Depois troque em Ajustes → Gerar novo código se quiser.
-3. Opcional, só para demonstração: `railway run npm run seed:demo` (dezembro e janeiro do Notion).
+4. Opcional, só para demonstração: `railway run npm run seed:demo` (dezembro e janeiro do Notion).
 
 ## 4. Checklist nos dois iPhones (iOS 16.4+)
 - [ ] Safari → abrir o domínio → Compartilhar → Adicionar à Tela de Início.
