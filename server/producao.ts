@@ -1,5 +1,5 @@
 import postgres from "postgres"
-import webpush from "web-push"
+import * as webpush from "web-push"
 import type { Env } from "./env.ts"
 import type { Deps } from "./index.ts"
 
