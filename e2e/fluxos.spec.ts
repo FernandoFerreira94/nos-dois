@@ -23,6 +23,18 @@ test("Início de dezembro com os totais reais", async ({ page }) => {
   await expect(page.getByTestId("total")).toHaveText(new RegExp(nbsp("R\\$ 897,13")))
 })
 
+test("chave Pix da Fernanda editada em Ajustes fica salva", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/ajustes")
+  const campo = page.getByLabel("Chave Pix de Fernanda")
+  await expect(campo).toHaveValue("fernanda@exemplo.com")
+  await campo.fill("11999998888")
+  await page.getByRole("button", { name: "Salvar chaves" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Chaves Pix salvas" })).toBeAttached()
+  await page.reload()
+  await expect(page.getByLabel("Chave Pix de Fernanda")).toHaveValue("11999998888")
+})
+
 test("nova conta aparece em Contas como Pendente", async ({ page }) => {
   await entrar(page)
   await page.goto("/nova?mes=2026-12")

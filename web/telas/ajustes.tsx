@@ -15,6 +15,7 @@ import { navegar } from "../lib/navegacao.ts"
 import { ativarAvisos, desativarAvisos, estadoAvisos, sincronizarAvisos, type EstadoAvisos } from "../lib/push.ts"
 import { sair, salvarSessao, sessaoAtual } from "../lib/sessao.ts"
 import { AppTabBar, PersonAvatar, Screen } from "../ui/shell.tsx"
+import { ChavesPix } from "./chaves-pix.tsx"
 
 const RODAPE: Record<EstadoAvisos, string> = {
   "sem-suporte": "Este navegador não recebe avisos. O app funciona normalmente sem eles.",
@@ -122,6 +123,8 @@ export function Ajustes() {
             <CopyButton value={codigoNovo} label="Copiar código" copiedLabel="Código copiado" showLabel variant="outline" shape="pill" />
           </Card>
         )}
+
+        <ChavesPix />
 
         <ListGroup title="Aparelho" className="[&_ul]:shadow-wc">
           <ListRow asChild icon={<LogOutIcon />} title="Trocar aparelho / sair" accessory="chevron">

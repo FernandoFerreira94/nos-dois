@@ -16,7 +16,7 @@ Gere as chaves uma vez no seu computador: `npx web-push generate-vapid-keys`.
 | `VAPID_PRIVATE_KEY` | chave privada gerada (nunca no repositório) |
 | `VAPID_SUBJECT` | `mailto:` + seu e-mail |
 | `DIR_COMPROVANTES` | `/data/comprovantes` |
-| `PIX_FERNANDO` / `PIX_FERNANDA` | chave Pix de cada um (aparece no "Copiar Pix" do acerto) |
+| `PIX_FERNANDO` / `PIX_FERNANDA` | opcional: reserva da chave Pix. O normal é preencher em Ajustes → Chaves Pix (fica no banco e vale mais que a variável) |
 
 Trocar as chaves VAPID depois invalida todas as inscrições: os dois precisam ligar os avisos de novo.
 

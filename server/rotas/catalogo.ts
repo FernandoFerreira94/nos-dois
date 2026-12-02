@@ -1,5 +1,5 @@
 import { Hono } from "hono"
-import type { Catalogo } from "../../shared/tipos.ts"
+import type { Catalogo, Pessoa } from "../../shared/tipos.ts"
 import type { Ambiente } from "../auth.ts"
 import { erroCampo, lerJson } from "../http.ts"
 import type { Deps } from "../index.ts"
@@ -9,12 +9,26 @@ export function rotasCatalogo(deps: Deps) {
   const r = new Hono<Ambiente>()
 
   r.get("/catalogo", async (c) => {
-    const [origens, categorias] = await Promise.all([
+    const [origens, categorias, pessoas] = await Promise.all([
       sql<{ id: string; nome: string }[]>`select id, nome from origem order by nome`,
       sql<{ id: string; nome: string }[]>`select id, nome from categoria order by nome`,
+      sql<{ id: Pessoa; chave_pix: string | null }[]>`select id, chave_pix from pessoa`,
     ])
-    const corpo: Catalogo = { origens: [...origens], categorias: [...categorias], pix: { fernando: deps.pix?.fernando ?? null, fernanda: deps.pix?.fernanda ?? null } }
+    // Banco primeiro (editado no app); variável de ambiente fica como reserva.
+    const doBanco = (p: Pessoa) => pessoas.find((x) => x.id === p)?.chave_pix ?? deps.pix?.[p] ?? null
+    const corpo: Catalogo = { origens: [...origens], categorias: [...categorias], pix: { fernando: doBanco("fernando"), fernanda: doBanco("fernanda") } }
     return c.json(corpo)
+  })
+
+  r.put("/pix/:pessoa", async (c) => {
+    const pessoa = c.req.param("pessoa")
+    if (pessoa !== "fernando" && pessoa !== "fernanda") return c.json({ mensagem: "Pessoa não encontrada." }, 404)
+    const b = await lerJson(c)
+    if (typeof b?.chave !== "string") return erroCampo(c, "chave", "Informe a chave Pix.")
+    const chave = b.chave.trim()
+    if (chave.length > 140) return erroCampo(c, "chave", "A chave Pix tem no máximo 140 caracteres.")
+    await sql`update pessoa set chave_pix = ${chave || null} where id = ${pessoa}`
+    return c.json({ pessoa, chave: chave || null })
   })
 
   for (const tabela of ["origens", "categorias"] as const) {
