@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { dividir, statusConta, totaisDoMes, acertoDoMes, mesSeguinte, mesAnterior, mesDe, brl } from "./dinheiro.ts"
+import { dividir, statusConta, totaisDoMes, acertoDoMes, acertoPendente, mesSeguinte, mesAnterior, mesDe, brl } from "./dinheiro.ts"
 import { DEZEMBRO, JANEIRO } from "./fixtures.ts"
 import type { Conta } from "./tipos.ts"
 
@@ -50,4 +50,24 @@ describe("meses e moeda", () => {
   it("mesAnterior vira o ano", () => expect(mesAnterior("2027-01")).toBe("2026-12"))
   it("mesDe usa America/Sao_Paulo", () => expect(mesDe(new Date("2027-01-01T02:00:00Z"))).toBe("2026-12"))
   it("brl", () => expect(nbsp(brl(73724))).toBe("R$ 737,24"))
+})
+
+describe("acerto com pagamento em partes (revisão I1)", () => {
+  it("3 pagamentos de 3775 em 11325 50/50 → o outro deve exatamente a parte dele", () => {
+    const partes = dividir(11325, { tipo: "50_50" }, "fernanda")
+    const pag = (n: number) => ({ id: "p" + n, contaId: "c", valorCentavos: 3775, pagoEm: "2026-12-10", categoriaId: null, comprovanteId: null, registradoPor: "fernanda" as const })
+    const c: Conta = { id: "c", mes: "2026-12", descricao: "Viagem", valorCentavos: 11325, pagador: "fernanda", origemId: null, vencimentoDia: null,
+      repeticao: { tipo: "avulsa" }, divisao: { tipo: "50_50" }, parteFernando: partes.fernando, parteFernanda: partes.fernanda, pagamentos: [pag(1), pag(2), pag(3)] }
+    expect(acertoDoMes([c])).toEqual({ de: "fernando", para: "fernanda", valorCentavos: 5662 })
+  })
+})
+
+describe("acertoPendente (revisão I4)", () => {
+  const devido = { de: "fernando" as const, para: "fernanda" as const, valorCentavos: 17662 }
+  it("desconta o que já foi acertado", () =>
+    expect(acertoPendente(devido, [{ de: "fernando", para: "fernanda", valorCentavos: 5662 }])).toEqual({ de: "fernando", para: "fernanda", valorCentavos: 12000 }))
+  it("tudo acertado → null", () => expect(acertoPendente(devido, [{ de: "fernando", para: "fernanda", valorCentavos: 17662 }])).toBeNull())
+  it("acertou a mais → inverte", () =>
+    expect(acertoPendente({ ...devido, valorCentavos: 5000 }, [{ de: "fernando", para: "fernanda", valorCentavos: 5662 }])).toEqual({ de: "fernanda", para: "fernando", valorCentavos: 662 }))
+  it("sem nada devido e sem acerto → null", () => expect(acertoPendente(null, [])).toBeNull())
 })

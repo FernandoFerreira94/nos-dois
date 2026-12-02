@@ -37,6 +37,18 @@ describe("fechar mês", () => {
   })
 })
 
+describe("conta fixa sem valor (revisão I3)", () => {
+  it("o valor vindo do pagamento não passa para o mês seguinte", async () => {
+    const t = await appDeTeste()
+    const c = await (await t.req("/api/contas", { method: "POST", json: conta("2026-12", "Caixa", { tipo: "fixa" }, { valorCentavos: null }) })).json()
+    expect((await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 18000, pagoEm: "2026-12-10" } })).status).toBe(201)
+    await t.req("/api/meses/2026-12/fechar", { method: "POST" })
+    const jan = await (await t.req("/api/meses/2027-01")).json()
+    expect(jan.contas.find((x: { descricao: string }) => x.descricao === "Caixa").valorCentavos).toBeNull()
+    await t.fim()
+  })
+})
+
 describe("fechar com o seed real", () => {
   it("o Empréstimo de janeiro já ligado não é copiado de novo", async () => {
     const t = await appDeTeste({ seed: true })
@@ -63,8 +75,22 @@ describe("acerto", () => {
     expect(JSON.parse(t.enviados[0].payload).titulo).toBe("Fernando acertou com você")
     expect((await (await t.req("/api/meses/2026-12")).json()).acertado).toBe(true)
   })
-  it("de novo → 409", async () => {
+  it("de novo sem nada novo → 409", async () => {
     expect((await t.req("/api/meses/2026-12/acerto", { method: "POST" })).status).toBe(409)
+  })
+  it("pagamento dividido depois do acerto gera um acerto novo só da diferença (revisão I4)", async () => {
+    const c = await (await t.req("/api/contas", { method: "POST", json: { ...conta("2026-12", "Mercado", { tipo: "avulsa" }, { valorCentavos: 24000, divisao: { tipo: "50_50" } }) } })).json()
+    await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 24000, pagoEm: "2026-12-12" } })
+    const m = await (await t.req("/api/meses/2026-12")).json()
+    expect(m.acerto).toEqual({ de: "fernando", para: "fernanda", valorCentavos: 12000 })
+    expect(m.acertado).toBe(false)
+    expect(m.acertadoCentavos).toBe(5662)
+    const r = await t.req("/api/meses/2026-12/acerto", { method: "POST", pessoa: "fernando" })
+    expect(r.status).toBe(201)
+    expect((await r.json()).valorCentavos).toBe(12000)
+    const m2 = await (await t.req("/api/meses/2026-12")).json()
+    expect(m2.acerto).toBeNull()
+    expect(m2.acertado).toBe(true)
   })
   it("sem acerto devido → 422", async () => {
     expect((await t.req("/api/meses/2027-01/acerto", { method: "POST" })).status).toBe(422)

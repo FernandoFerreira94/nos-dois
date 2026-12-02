@@ -71,10 +71,10 @@ export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos"
   const r = repeticaoParaBanco(c.repeticao)
   const [{ id }] = await sql<{ id: string }[]>`
     insert into conta (id, mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id)
+      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel)
     values (coalesce(${c.id ?? null}::uuid, gen_random_uuid()), ${c.mes}, ${c.descricao}, ${c.valorCentavos}, ${c.pagador}, ${c.origemId},
       ${c.vencimentoDia}, ${r.tipo}, ${r.parcela_atual}, ${r.parcelas_total}, ${d.divisao}, ${d.divisao_param},
-      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null})
+      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null})
     returning id`
   return id
 }

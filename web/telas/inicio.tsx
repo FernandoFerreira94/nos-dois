@@ -91,7 +91,7 @@ export function Inicio() {
                       <PersonAvatar pessoa={resumo.acerto.para} size="sm" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <h2 className="font-semibold">Acerto do mês{resumo.acertado ? " · feito" : ""}</h2>
+                      <h2 className="font-semibold">Acerto do mês{resumo.acertadoCentavos > 0 ? " · diferença" : ""}</h2>
                       <p className="text-sm text-muted-foreground">
                         {PESSOAS[resumo.acerto.de].nome} deve para {PESSOAS[resumo.acerto.para].nome} <span className="sr-only">{brl(resumo.acerto.valorCentavos)}</span>
                       </p>
@@ -106,7 +106,7 @@ export function Inicio() {
                 </Card>
               ) : (
                 <Card variant="flat" className="rounded-[28px] p-5 text-sm text-muted-foreground">
-                  Nenhuma conta dividida paga em {mesNome} ainda. Sem acerto por enquanto.
+                  {resumo.acertado ? `Acerto de ${mesNome} feito (${brl(resumo.acertadoCentavos)}).` : `Nenhuma conta dividida paga em ${mesNome} ainda. Sem acerto por enquanto.`}
                 </Card>
               )}
 

@@ -55,8 +55,12 @@ export type ResumoMes = {
   fechado: boolean
   contas: ContaComStatus[]
   totais: Totais
+  /** O que ainda falta acertar (já descontados os acertos feitos). */
   acerto: Acerto
+  /** Houve acerto e não falta nada. */
   acertado: boolean
+  /** Soma dos acertos já registrados no mês. */
+  acertadoCentavos: number
   parceiroComAvisos: boolean
   porCategoria: { categoria: string; centavos: number }[]
 }

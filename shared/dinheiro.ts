@@ -57,11 +57,21 @@ export function acertoDoMes(contas: Conta[]): Acerto {
     if (!c.valorCentavos) continue
     const parteDoOutro = c.pagador === "fernando" ? c.parteFernanda : c.parteFernando
     if (parteDoOutro === 0) continue
-    for (const p of c.pagamentos) {
-      const deve = Math.round((p.valorCentavos * parteDoOutro) / c.valorCentavos)
-      fernandoDeve += c.pagador === "fernanda" ? deve : -deve
-    }
+    // Arredonda por conta (não por pagamento): paga por inteiro, o outro deve exatamente a parte dele.
+    const pago = Math.min(c.valorCentavos, c.pagamentos.reduce((n, p) => n + p.valorCentavos, 0))
+    const deve = Math.round((pago * parteDoOutro) / c.valorCentavos)
+    fernandoDeve += c.pagador === "fernanda" ? deve : -deve
   }
+  if (fernandoDeve === 0) return null
+  return fernandoDeve > 0
+    ? { de: "fernando", para: "fernanda", valorCentavos: fernandoDeve }
+    : { de: "fernanda", para: "fernando", valorCentavos: -fernandoDeve }
+}
+
+/** O que ainda falta acertar depois dos acertos já feitos no mês. */
+export function acertoPendente(devido: Acerto, feitos: { de: Pessoa; para: Pessoa; valorCentavos: number }[]): Acerto {
+  let fernandoDeve = devido ? (devido.de === "fernando" ? devido.valorCentavos : -devido.valorCentavos) : 0
+  for (const a of feitos) fernandoDeve -= a.de === "fernando" ? a.valorCentavos : -a.valorCentavos
   if (fernandoDeve === 0) return null
   return fernandoDeve > 0
     ? { de: "fernando", para: "fernanda", valorCentavos: fernandoDeve }

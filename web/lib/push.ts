@@ -44,3 +44,20 @@ export async function desativarAvisos(): Promise<EstadoAvisos> {
   }
   return estadoAvisos()
 }
+
+/**
+ * Reenvia ao servidor a inscrição que o aparelho já tem (upsert idempotente). Chamado ao abrir o app,
+ * ao entrar e depois de gerar um código novo: o servidor apaga as inscrições quando o código muda.
+ */
+export async function sincronizarAvisos(): Promise<boolean> {
+  try {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false
+    const reg = await navigator.serviceWorker?.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    if (!sub) return false
+    await api("/api/push/inscricao", { method: "POST", json: sub.toJSON() })
+    return true
+  } catch {
+    return false
+  }
+}

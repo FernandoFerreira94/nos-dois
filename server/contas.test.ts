@@ -41,6 +41,12 @@ describe("contas", () => {
     const c = await r.json()
     expect([c.parteFernando, c.parteFernanda]).toEqual([5662, 5663])
   })
+  it("valor 0 é tratado como sem valor (revisão I2)", async () => {
+    const c = await (await t.req("/api/contas", { method: "POST", json: nova({ descricao: "Caixa", valorCentavos: 0 }) })).json()
+    expect(c.valorCentavos).toBeNull()
+    const r = await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 5000, pagoEm: "2026-12-10" } })
+    expect(r.status).toBe(201)
+  })
   it("vencimentoDia 32 → 422 com campo", async () => {
     const r = await t.req("/api/contas", { method: "POST", json: nova({ vencimentoDia: 32 }) })
     expect(r.status).toBe(422)

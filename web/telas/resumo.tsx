@@ -140,6 +140,9 @@ export function Resumo() {
                       </p>
                       <p className="text-2xl font-semibold tabular-nums">{brl(acerto.valorCentavos)}</p>
                     </div>
+                    {resumo.acertadoCentavos > 0 && (
+                      <p className="text-sm text-muted-foreground">Já acertado neste mês: {brl(resumo.acertadoCentavos)}. O valor acima é só a diferença que surgiu depois.</p>
+                    )}
                     <ul className="grid gap-1 text-sm text-muted-foreground">
                       {divididas.map((c) => (
                         <li key={c.id}>
@@ -153,11 +156,13 @@ export function Resumo() {
                       ) : (
                         <p className="self-center text-xs text-muted-foreground">Chave Pix de {PESSOAS[acerto.para].nome} não cadastrada.</p>
                       )}
-                      <Button variant="soft" shape="pill" aria-pressed={resumo.acertado} disabled={resumo.acertado} onClick={marcarAcertado}>
-                        <CheckCheckIcon aria-hidden /> {resumo.acertado ? "Acertado" : "Marcar acertado"}
+                      <Button variant="soft" shape="pill" onClick={marcarAcertado}>
+                        <CheckCheckIcon aria-hidden /> Marcar acertado
                       </Button>
                     </div>
                   </>
+                ) : resumo.acertado ? (
+                  <p className="text-sm text-muted-foreground">Acerto feito: {brl(resumo.acertadoCentavos)}. Nada pendente.</p>
                 ) : (
                   <p className="text-sm text-muted-foreground">Nenhuma conta dividida paga neste mês.</p>
                 )}

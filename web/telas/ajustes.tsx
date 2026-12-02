@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { outra, PESSOAS } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar } from "../lib/navegacao.ts"
-import { ativarAvisos, desativarAvisos, estadoAvisos, type EstadoAvisos } from "../lib/push.ts"
+import { ativarAvisos, desativarAvisos, estadoAvisos, sincronizarAvisos, type EstadoAvisos } from "../lib/push.ts"
 import { sair, salvarSessao, sessaoAtual } from "../lib/sessao.ts"
 import { AppTabBar, PersonAvatar, Screen } from "../ui/shell.tsx"
 
@@ -62,6 +62,8 @@ export function Ajustes() {
       const { codigo } = await api<{ codigo: string }>("/api/casal/novo-codigo", { method: "POST" })
       salvarSessao({ codigo, pessoa: sessao.pessoa })
       setCodigoNovo(codigo)
+      // O servidor apagou as inscrições; este aparelho se inscreve de novo na hora.
+      await sincronizarAvisos()
       setEstado(await estadoAvisos().catch(() => "perguntar" as const))
     } catch (e) {
       capsule.error((e as ErroApi).mensagem)
@@ -115,7 +117,7 @@ export function Ajustes() {
         {codigoNovo && (
           <Card variant="elevated" className="gap-3 rounded-[28px] p-5" role="status">
             <h2 className="font-semibold">Código novo do casal</h2>
-            <p className="text-sm text-muted-foreground">Ele aparece só agora. Mande para {parceiro} por um canal privado. O código antigo parou de funcionar e os avisos precisam ser ligados de novo.</p>
+            <p className="text-sm text-muted-foreground">Ele aparece só agora. Mande para {parceiro} por um canal privado. O código antigo parou de funcionar. Os avisos deste aparelho continuam ligados; no aparelho de {parceiro} eles voltam quando o código novo for digitado.</p>
             <p className="rounded-2xl bg-muted p-3 font-mono text-base break-all">{codigoNovo}</p>
             <CopyButton value={codigoNovo} label="Copiar código" copiedLabel="Código copiado" showLabel variant="outline" shape="pill" />
           </Card>

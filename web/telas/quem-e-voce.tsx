@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupCard, RadioGroupCardContent, RadioGroupCardTitle 
 import { outra, PESSOAS, type Pessoa } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar } from "../lib/navegacao.ts"
+import { sincronizarAvisos } from "../lib/push.ts"
 import { salvarSessao, sair, sessaoAtual } from "../lib/sessao.ts"
 import { PersonAvatar, Screen } from "../ui/shell.tsx"
 
@@ -27,6 +28,7 @@ export function QuemEVoce() {
     salvarSessao({ codigo: limpo, pessoa })
     try {
       await api("/api/casal/entrar", { method: "POST" })
+      void sincronizarAvisos()
       navegar("/", { substituir: true })
     } catch (x) {
       sair()

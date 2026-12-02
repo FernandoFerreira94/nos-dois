@@ -41,7 +41,8 @@ export function validarNovaConta(b: Record<string, unknown>): NovaConta | ErroCa
   const divisao = validarDivisao(b.divisao)
   if ("campo" in divisao) return divisao
   return {
-    mes: b.mes, descricao, valorCentavos: (b.valorCentavos as number | null) ?? null, pagador: b.pagador as Pessoa,
+    // 0 é "sem valor ainda": o primeiro pagamento define o valor.
+    mes: b.mes, descricao, valorCentavos: (b.valorCentavos as number | null) || null, pagador: b.pagador as Pessoa,
     origemId: (b.origemId as string | null) ?? null, vencimentoDia: (b.vencimentoDia as number | null) ?? null, repeticao, divisao,
   }
 }
