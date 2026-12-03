@@ -1,0 +1,175 @@
+import { test, expect, type Page } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+
+const CODIGO = "codigo-e2e-nos-dois-xyz"
+const nbsp = (s: string) => s.replace(/ /g, "[\\s\\u00a0]")
+
+async function entrar(page: Page, pessoa: "fernando" | "fernanda" = "fernando") {
+  await page.goto("/entrar")
+  await page.evaluate(([c, p]) => localStorage.setItem("nd-sessao", JSON.stringify({ codigo: c, pessoa: p })), [CODIGO, pessoa])
+}
+
+test.beforeAll(async ({ request }) => {
+  await request.post("/__e2e/zerar")
+})
+
+test("Início de dezembro com os totais reais", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/?mes=2026-12")
+  await expect(page.getByTestId("total")).toHaveText(new RegExp(nbsp("R\\$ 737,24")))
+  await expect(page.getByText(new RegExp(nbsp("Pago R\\$ 170,24")))).toBeVisible()
+  await expect(page.getByText(new RegExp(nbsp("Fernando deve para Fernanda R\\$ 56,62")))).toBeVisible()
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await expect(page.getByTestId("total")).toHaveText(new RegExp(nbsp("R\\$ 897,13")))
+})
+
+test("chave Pix da Fernanda editada em Ajustes fica salva", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/ajustes")
+  const campo = page.getByLabel("Chave Pix de Fernanda")
+  await expect(campo).toHaveValue("fernanda@exemplo.com")
+  await campo.fill("11999998888")
+  await page.getByRole("button", { name: "Salvar chaves" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Chaves Pix salvas" })).toBeAttached()
+  await page.reload()
+  await expect(page.getByLabel("Chave Pix de Fernanda")).toHaveValue("11999998888")
+})
+
+test("nova conta aparece em Contas como Pendente", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2026-12")
+  await page.getByLabel("Valor", { exact: true }).fill("5000")
+  await page.getByLabel("Descrição").fill("Mercado")
+  await page.getByRole("switch", { name: "Dividir conta" }).click() // sem dividir: a conta é toda de quem paga
+  await page.getByRole("radio", { name: /Fernando/ }).first().click()
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2026-12/)
+  const linha = page.getByRole("button", { name: /^Mercado\b/ })
+  await expect(linha).toContainText(/R\$\s50,00/)
+  await expect(linha).toContainText("Pendente")
+})
+
+test("pagar parte do Nubank mostra o que falta e avisa a Fernanda", async ({ page, request }) => {
+  await entrar(page)
+  await page.goto("/contas?mes=2026-12")
+  await page.getByRole("button", { name: /^Nubank\b/ }).click()
+  const valor = page.getByLabel("Valor pago")
+  await valor.fill("3000")
+  await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
+  await expect(page.getByRole("button", { name: /^Nubank\b/ })).toContainText(/Falta R\$\s37,00/)
+  const avisos = await (await request.get("/__e2e/avisos")).json()
+  expect(avisos.map((a: { aviso: { titulo: string } }) => a.aviso.titulo)).toContain("Fernando pagou Nubank")
+})
+
+test("fechar dezembro leva fixas e parcelas para janeiro", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/resumo?mes=2026-12")
+  await page.getByRole("button", { name: "Fechar dezembro" }).click()
+  await page.getByRole("button", { name: "Fechar mês" }).click()
+  await expect(page.getByText("Dezembro fechado").first()).toBeVisible()
+  await page.goto("/contas?mes=2027-01")
+  await page.getByRole("radio", { name: "Todas" }).click() // o Empréstimo é da Fernanda
+  await expect(page.getByRole("button", { name: /^Empréstimo\b/ })).toContainText("parcela 4 de 10")
+})
+
+test("código trocado num aparelho configurado volta para Quem é você", async ({ page }) => {
+  await page.goto("/entrar")
+  await page.evaluate(() => localStorage.setItem("nd-sessao", JSON.stringify({ codigo: "velho", pessoa: "fernanda" })))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Quem é você?" })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem("nd-sessao"))).toBeNull()
+})
+
+for (const modo of ["dark", "light"] as const) {
+  for (const rota of ["/entrar", "/?mes=2026-12", "/contas?mes=2026-12", "/nova?mes=2026-12", "/resumo?mes=2026-12", "/ajustes"]) {
+    test(`acessível e sem rolagem lateral: ${rota} (${modo})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: modo, reducedMotion: "reduce" })
+      if (rota !== "/entrar") await entrar(page)
+      await page.goto(rota)
+      await page.waitForLoadState("networkidle")
+      await page.waitForTimeout(300)
+      const r = await new AxeBuilder({ page: page as never }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([])
+      const largura = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(largura).toBeLessThanOrEqual(390)
+    })
+  }
+}
+
+test("conta parcelada: o total vira parcelas e a conta dividida mostra a parte de cada um", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2026-12")
+  // Escolhe o mês pelo próprio formulário: dezembro → março.
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Próximo mês" }).click()
+  await page.getByLabel("Valor", { exact: true }).fill("400000")
+  await page.getByLabel("Descrição").fill("Lava-louças")
+  await page.getByRole("button", { name: /Repetir/ }).click()
+  await page.getByRole("radio", { name: /Parcelada/ }).click()
+  await expect(page.getByText(new RegExp(nbsp("10x de R\\$ 400,00")))).toBeVisible()
+  await page.screenshot({ path: ".screens/nova-parcelada.png", fullPage: true })
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-03/)
+  const linha = page.getByRole("button", { name: /^Lava-louças\b/ })
+  // Cada um fica com a sua parte: R$ 200,00 por parcela para o Fernando e o mesmo para a Fernanda.
+  await expect(linha).toContainText(new RegExp(nbsp("R\\$ 200,00")))
+  await expect(linha).toContainText("parcela 1 de 10")
+  await expect(linha).toContainText(new RegExp(nbsp("parte de R\\$ 400,00")))
+  await page.getByRole("radio", { name: /Fernanda/ }).click()
+  const dela = page.getByRole("button", { name: /^Lava-louças\b/ })
+  await expect(dela).toContainText(new RegExp(nbsp("R\\$ 200,00")))
+  await expect(dela).toContainText("só Fernanda paga")
+})
+
+test("nova conta já marcada como paga", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2027-04")
+  await page.getByLabel("Valor", { exact: true }).fill("1000")
+  await page.getByLabel("Descrição").fill("Padaria")
+  await page.getByRole("switch", { name: /Já (está paga|paguei)/ }).click()
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-04/)
+  await expect(page.getByRole("button", { name: /^Padaria\b/ })).toContainText("Pago")
+})
+
+test("tema: trocar para claro e escuro em Ajustes e lembrar depois de recarregar", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/ajustes")
+  const escuro = () => page.evaluate(() => document.documentElement.classList.contains("dark"))
+  await page.getByRole("radio", { name: "Claro" }).click()
+  expect(await escuro()).toBe(false)
+  await page.reload()
+  expect(await escuro()).toBe(false)
+  await expect(page.getByRole("radio", { name: "Claro" })).toBeChecked()
+  await page.getByRole("radio", { name: "Escuro" }).click()
+  expect(await escuro()).toBe(true)
+  await page.reload()
+  expect(await escuro()).toBe(true)
+  await page.getByRole("radio", { name: "Aparelho" }).click()
+})
+
+test("conta dividida: cada um vê e paga só a sua parte, no próprio login", async ({ page }) => {
+  await entrar(page) // Fernando
+  await page.goto("/nova?mes=2027-06")
+  await page.getByLabel("Valor", { exact: true }).fill("400000")
+  await page.getByLabel("Descrição").fill("Robô elétrico")
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-06/)
+  const dele = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(dele).toContainText(new RegExp(nbsp("R\\$ 2.000,00")))
+  await expect(dele).toContainText(new RegExp(nbsp("parte de R\\$ 4.000,00")))
+  await expect(dele).toContainText("Toque para marcar como paga")
+  // A parte da Fernanda aparece só para ver: sem botão de pagar.
+  await page.getByRole("radio", { name: /Fernanda/ }).click()
+  const dela = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(dela).toContainText("só Fernanda paga")
+  await expect(dela).not.toContainText("Toque para marcar como paga")
+
+  // A Fernanda entra no celular dela e paga a parte dela.
+  await entrar(page, "fernanda")
+  await page.goto("/contas?mes=2027-06")
+  const minha = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(minha).toContainText(new RegExp(nbsp("R\\$ 2.000,00")))
+  await minha.click()
+  await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
+  await expect(page.getByRole("button", { name: /^Robô elétrico\b/ })).toContainText("Pago")
+})

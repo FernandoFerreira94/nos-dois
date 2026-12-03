@@ -1,0 +1,11 @@
+/* CSS dos itens @webcode. Gerado; não edite à mão. */
+/* @webcode/skeleton */
+@theme inline {
+  --animate-wc-shimmer: wc-shimmer 1.6s var(--wc-motion-ease-in-out) infinite;
+}
+
+@keyframes wc-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
