@@ -1,13 +1,14 @@
 import * as React from "react"
-import { ChevronLeftIcon, ChevronRightIcon, HomeIcon, ListIcon, PieChartIcon, PlusIcon, SettingsIcon } from "lucide-react"
+import { AlertCircleIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, HomeIcon, ListIcon, PieChartIcon, PlusIcon, SettingsIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { TabBar, TabBarItem } from "@/components/ui/tab-bar"
-import { mesAnterior, mesSeguinte, nomeDoMes } from "../../shared/dinheiro.ts"
+import { brl, mesAnterior, mesSeguinte, nomeDoMes } from "../../shared/dinheiro.ts"
 import { PESSOAS, type ContaComStatus, type Pessoa } from "../../shared/tipos.ts"
+import { prazoDe } from "../lib/agilizar.ts"
 import { navegar } from "../lib/navegacao.ts"
 
 /** Item de grupo de escolha (outline) com borda laranja da marca quando selecionado: visível no escuro. */
@@ -47,17 +48,50 @@ export function PersonDot({ pessoa, className }: { pessoa: Pessoa; className?: s
 }
 
 export function StatusBadges({ conta }: { conta: ContaComStatus }) {
+  const prazo = prazoDe(conta)
   return (
     <span className="flex flex-wrap justify-end gap-1">
       {conta.status === "pago" ? (
         <Badge variant="success" size="sm" dot>Pago</Badge>
+      ) : prazo?.tipo === "vencida" ? (
+        <Badge variant="danger" size="sm"><AlertCircleIcon aria-hidden className="size-3" /> Vencida</Badge>
       ) : conta.status === "parcial" ? (
         <Badge variant="warning" size="sm" dot>Falta {brlCurto(conta.restanteCentavos ?? 0)}</Badge>
+      ) : prazo?.tipo === "hoje" ? (
+        <Badge variant="warning" size="sm"><ClockIcon aria-hidden className="size-3" /> Vence hoje</Badge>
       ) : (
         <Badge variant="warning" size="sm" dot>Pendente</Badge>
       )}
-      {conta.divisao.tipo !== "nenhuma" && <Badge variant="soft" size="sm">Dividida</Badge>}
     </span>
+  )
+}
+
+/** Pagar com um toque: círculo de 44px ao lado da conta. Marca o que falta como pago (com Desfazer). */
+export function BotaoPagar({ conta, onPagar, className }: { conta: ContaComStatus; onPagar: () => Promise<unknown>; className?: string }) {
+  const [ocupado, setOcupado] = React.useState(false)
+  return (
+    <button
+      type="button"
+      aria-label={`Pagar ${conta.descricao}: ${brl(conta.restanteCentavos ?? 0)}`}
+      disabled={ocupado}
+      onClick={async (e) => {
+        e.stopPropagation()
+        setOcupado(true)
+        try {
+          await onPagar()
+        } finally {
+          setOcupado(false)
+        }
+      }}
+      className={cn(
+        "nd-press grid size-11 shrink-0 place-items-center rounded-full border-2 border-success/50 text-success",
+        "transition-[background-color,opacity] duration-(--wc-motion-duration-fast) hover:bg-success-soft active:bg-success-soft disabled:opacity-60",
+        "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
+        className,
+      )}
+    >
+      <CheckIcon aria-hidden className={cn("size-5", ocupado && "motion-safe:animate-pulse")} />
+    </button>
   )
 }
 

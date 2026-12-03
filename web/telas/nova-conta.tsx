@@ -1,5 +1,5 @@
 import * as React from "react"
-import { XIcon } from "lucide-react"
+import { HistoryIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
@@ -15,12 +15,13 @@ import { SelectList } from "@/components/ui/select-list"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { brl, dividir as dividirValor, diaDe, mesDe, valorDaParcela } from "../../shared/dinheiro.ts"
-import { outra, PESSOAS, type Conta, type Divisao, type NovaConta as Nova, type Pessoa, type Repeticao } from "../../shared/tipos.ts"
+import { brl, dividir as dividirValor, diaDe, mesAnterior, mesDe, valorDaParcela } from "../../shared/dinheiro.ts"
+import { outra, PESSOAS, type Conta, type ContaComStatus, type Divisao, type NovaConta as Nova, type Pessoa, type Repeticao } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar, useLocal } from "../lib/navegacao.ts"
 import { sessaoAtual } from "../lib/sessao.ts"
 import { recarregarCatalogo, useCatalogo } from "../lib/use-catalogo.ts"
+import { sugestoesDeContas, type Sugestao } from "../lib/agilizar.ts"
 import { ESCOLHA, Link, MonthSwitcher, PersonDot, Screen } from "../ui/shell.tsx"
 
 type TipoDivisao = "50_50" | "percentual" | "valor"
@@ -55,6 +56,15 @@ export function NovaConta() {
   const [parteFernando, setParteFernando] = React.useState<number | null>(null)
   const [erro, setErro] = React.useState<{ campo?: string; mensagem: string } | null>(null)
   const [salvando, setSalvando] = React.useState(false)
+  // Contas recentes (este mês e o anterior) para repetir com um toque.
+  const [recentes, setRecentes] = React.useState<{ todas: ContaComStatus[]; doMes: ContaComStatus[] }>({ todas: [], doMes: [] })
+  const [modelo, setModelo] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (editarId) return
+    const carregar = (m: string) => api<{ contas: ContaComStatus[] }>(`/api/meses/${m}`).then((r) => r.contas, () => [] as ContaComStatus[])
+    Promise.all([carregar(mes), carregar(mesAnterior(mes))]).then(([doMes, ant]) => setRecentes({ todas: [...doMes, ...ant], doMes }))
+  }, [editarId, mes])
 
   // Edição: carrega a conta do mês e preenche.
   React.useEffect(() => {
@@ -110,6 +120,25 @@ export function NovaConta() {
 
   // Particular: conta nova, ou conta minha que não é parte de uma dividida.
   const podeParticular = !editarId || (!travada && !dividirEditavel && quem === eu)
+
+  const sugestoes = editarId ? [] : sugestoesDeContas(recentes.todas, eu, recentes.doMes, modelo && descricao === modelo ? "" : descricao).slice(0, 6)
+
+  function usar(s: Sugestao) {
+    setModelo(s.descricao)
+    setDescricao(s.descricao)
+    setValor(s.valorCentavos)
+    setValorEhTotal(true)
+    setOrigem(s.origemId ?? "")
+    setVencimento(s.vencimentoDia ? String(s.vencimentoDia) : "")
+    setParticular(s.particular)
+    setRepetir("avulsa")
+    const d = s.divisao
+    setDividir(d.tipo !== "nenhuma")
+    if (d.tipo !== "nenhuma") setTipoDivisao(d.tipo)
+    if (d.tipo === "percentual") setPct(d.fernandoPct)
+    if (d.tipo === "valor") setParteFernando(d.fernandoCentavos)
+    if (d.tipo === "nenhuma") setQuem(eu)
+  }
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
@@ -186,10 +215,29 @@ export function NovaConta() {
           <FieldLabel htmlFor="descricao">Descrição</FieldLabel>
           <Input id="descricao" value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={80} placeholder="Ex.: Nubank, gasolina, mercado" aria-invalid={erroDe("descricao") ? true : undefined} className="h-(--wc-mobile-control-md) rounded-2xl" />
           {erroDe("descricao") && <FieldError>{erroDe("descricao")}</FieldError>}
+          {sugestoes.length > 0 && descricao !== modelo && (
+            <div className="grid gap-2 pt-1">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><HistoryIcon aria-hidden className="size-3.5" /> Repetir uma conta recente</p>
+              <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+                {sugestoes.map((x) => (
+                  <li key={x.descricao} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => usar(x)}
+                      className="nd-press flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+                    >
+                      <span className="font-medium">{x.descricao}</span>
+                      {x.valorCentavos != null && <span className="text-muted-foreground tabular-nums">{brl(x.valorCentavos)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Field>
 
         {podeParticular && (
-          <ListGroup className="[&_ul]:shadow-wc" footer={particular ? `Só você vê e paga. Fica fora das contas do casal e ${parceiro} não vê.` : "Conta só sua, separada das contas do casal."}>
+          <ListGroup className="[&_ul]:shadow-wc" footer={particular ? `Só você vê e paga. ${parceiro} não vê e ela fica fora das contas do casal.` : undefined}>
             <ListRow title={<label htmlFor="particular">Conta particular</label>} accessory={<Switch id="particular" size="lg" icons checked={particular} onCheckedChange={setParticular} />} />
           </ListGroup>
         )}

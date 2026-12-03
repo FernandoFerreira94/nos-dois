@@ -9,7 +9,6 @@ import { ListGroup } from "@/components/ui/list-group"
 import { NavigationBar } from "@/components/ui/navigation-bar"
 import { NotificationBannerHost } from "@/components/ui/notification-banner"
 import { PullToRefresh } from "@/components/ui/pull-to-refresh"
-import { StatCard } from "@/components/ui/stat-card"
 import { SwipeActions } from "@/components/ui/swipe-actions"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { brl } from "../../shared/dinheiro.ts"
@@ -20,17 +19,19 @@ import { sessaoAtual } from "../lib/sessao.ts"
 import { useCatalogo } from "../lib/use-catalogo.ts"
 import { useMes } from "../lib/use-mes.ts"
 import { EsqueletoCartoes, ErroCarregar } from "../ui/estados.tsx"
-import { AppTabBar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from "../ui/shell.tsx"
+import { AppTabBar, BotaoPagar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from "../ui/shell.tsx"
+import { ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
+import { pagarRapido, podePagarRapido } from "../lib/pagar-rapido.ts"
 import { PartesDaConta } from "../ui/partes.tsx"
 import { PagarSheet } from "./pagar-sheet.tsx"
 
-function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onEditar, onExcluir }: {
-  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; totalDaConta?: number; onPagar: () => void; onEditar: () => void; onExcluir: () => void
+function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onPagarRapido, onEditar, onExcluir }: {
+  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; totalDaConta?: number; onPagar: () => void; onPagarRapido: () => Promise<unknown>; onEditar: () => void; onExcluir: () => void
 }) {
   const r = conta.repeticao
   const sub = [
     origem && origem !== conta.descricao ? origem : null,
-    conta.vencimentoDia ? `vence dia ${conta.vencimentoDia}` : null,
+    conta.status !== "pago" ? textoPrazo(prazoDe(conta), conta.vencimentoDia)?.replace(/^dia/, "vence dia") : null,
     r.tipo === "parcelada" ? `parcela ${r.atual} de ${r.total}` : r.tipo === "fixa" ? "fixa" : null,
     totalDaConta ? `parte de ${brl(totalDaConta)}` : null,
     !minha ? `só ${PESSOAS[conta.pagador].nome} paga` : null,
@@ -46,10 +47,11 @@ function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onEdit
           { label: "Excluir", icon: <Trash2Icon />, tone: "danger" as const, destructive: true, onAction: onExcluir },
         ]}
       >
+        <div className="flex items-center bg-card">
         <button
           type="button"
           onClick={aberta ? onPagar : undefined}
-          className="flex w-full items-center gap-3 pl-4 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring active:bg-muted"
+          className="flex min-w-0 flex-1 items-center gap-3 pl-4 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring active:bg-muted"
         >
           <span className="flex min-h-(--wc-mobile-row) min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 shadow-[inset_0_-0.5px_0_var(--wc-border-strong)] group-last/row:shadow-none">
             <span className="flex min-w-0 flex-1 flex-col">
@@ -66,6 +68,8 @@ function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onEdit
           </span>
           {aberta && <span className="sr-only">. Toque para marcar como paga</span>}
         </button>
+        {aberta && podePagarRapido(conta) && <BotaoPagar conta={conta} onPagar={onPagarRapido} className="mr-3" />}
+        </div>
       </SwipeActions>
     </li>
   )
@@ -98,7 +102,6 @@ export function Contas() {
   // Particulares ficam numa aba própria, sem misturar com as contas do casal.
   const visiveis = filtro === "particular" ? contas.filter((c) => c.particular) : contas.filter((c) => !c.particular && (filtro === "todos" || c.pagador === filtro))
   const pendentes = visiveis.filter((c) => c.status !== "pago")
-  const pagas = visiveis.filter((c) => c.status === "pago")
   const somaRestante = pendentes.reduce((n, c) => n + (c.restanteCentavos ?? 0), 0)
   const somaPaga = visiveis.reduce((n, c) => n + c.pagoCentavos, 0)
   const pessoas = ([eu, outra(eu)] as const).filter((p) => filtro === "todos" || filtro === p || (filtro === "particular" && p === eu))
@@ -163,12 +166,18 @@ export function Contas() {
           ) : (
             <>
               {fechado && <p className="rounded-2xl bg-muted p-3 text-sm text-muted-foreground">Mês fechado: as contas ficam só para consulta.</p>}
-              <div className="grid grid-cols-2 gap-3">
-                <StatCard label={`Pendentes · ${pendentes.length}`} value={brl(somaRestante)} className="rounded-3xl shadow-wc [&_.text-3xl]:text-2xl" />
-                <StatCard label={`Pagas · ${pagas.length}`} value={brl(somaPaga)} className="rounded-3xl shadow-wc [&_.text-3xl]:text-2xl" />
-              </div>
+              {visiveis.length > 0 && (
+                <p className="flex items-baseline justify-between gap-3 px-1 text-sm text-muted-foreground tabular-nums">
+                  <span>
+                    {pendentes.length ? <>A pagar <strong className="text-base text-foreground">{brl(somaRestante)}</strong> · {pendentes.length === 1 ? "1 conta" : `${pendentes.length} contas`}</> : "Tudo pago"}
+                  </span>
+                  <span>Pago {brl(somaPaga)}</span>
+                </p>
+              )}
               {pessoas.map((p) => {
-                const lista = visiveis.filter((c) => c.pagador === p)
+                const daPessoa = visiveis.filter((c) => c.pagador === p)
+                // A pagar primeiro (vencidas e mais próximas no topo); pagas no fim.
+                const lista = [...ordenarAPagar(daPessoa.filter((c) => c.status !== "pago")), ...daPessoa.filter((c) => c.status === "pago")]
                 if (!lista.length) return null
                 return (
                   <ListGroup
@@ -178,7 +187,7 @@ export function Contas() {
                     title={(filtro === "particular"
                       ? <span className="inline-flex items-center gap-2"><LockIcon aria-hidden className="size-4" /> Particulares · só você vê</span>
                       : <span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
-                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado || p !== eu ? "" : " · deslize a linha para pagar, editar ou excluir"}`}
+                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado || p !== eu ? "" : " · deslize para editar ou excluir"}`}
                   >
                     {lista.map((c) => (
                       <ContaRow
@@ -189,6 +198,7 @@ export function Contas() {
                         minha={c.pagador === eu}
                         totalDaConta={totalDaConta(c)}
                         onPagar={() => { setAPagar(c); setAberto(true) }}
+                        onPagarRapido={() => pagarRapido(c, catalogo, recarregar)}
                         onEditar={() => navegar(`/nova?mes=${mes}&editar=${c.id}`)}
                         onExcluir={() => void excluir(c)}
                       />

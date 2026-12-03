@@ -212,3 +212,27 @@ test("conta particular: só eu vejo, numa aba separada das contas do casal", asy
   await page.getByRole("radio", { name: /Particular/ }).click()
   await expect(page.getByRole("button", { name: /^Academia\b/ })).toHaveCount(0)
 })
+
+test("pagar com um toque no Início e desfazer", async ({ page }) => {
+  await request_zerar(page)
+  await entrar(page)
+  await page.goto("/?mes=2026-12")
+  await page.getByRole("button", { name: /^Pagar Nubank/ }).click()
+  await expect(page.getByText("Nubank paga", { exact: false }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Pagar Nubank/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Desfazer" }).click()
+  await expect(page.getByRole("button", { name: /^Pagar Nubank/ })).toBeVisible()
+})
+
+test("nova conta: repetir uma conta recente preenche tudo", async ({ page }) => {
+  await request_zerar(page)
+  await entrar(page)
+  await page.goto("/nova?mes=2027-01")
+  await page.getByRole("button", { name: /^Débito/ }).click()
+  await expect(page.getByLabel("Descrição")).toHaveValue("Débito")
+  await expect(page.getByLabel("Valor", { exact: true })).toHaveValue(/57,00/)
+})
+
+async function request_zerar(page: Page) {
+  await page.request.post("/__e2e/zerar")
+}
