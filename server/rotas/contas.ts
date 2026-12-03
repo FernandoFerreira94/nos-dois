@@ -4,6 +4,7 @@ import { outra, PESSOAS, type Divisao, type ErroCampo, type NovaConta, type Pess
 import type { Ambiente } from "../auth.ts"
 import { UUID, erroCampo, lerJson, mesFechado } from "../http.ts"
 import type { Deps } from "../index.ts"
+import { avisarParceiro } from "../push.ts"
 import { buscarConta, divisaoParaBanco, inserirConta, repeticaoParaBanco } from "../repo.ts"
 
 const dono = (c: { pagador: Pessoa }, pessoa: Pessoa) => c.pagador === pessoa
@@ -80,18 +81,23 @@ export function rotasContas(deps: Deps) {
     const valores: Record<Pessoa, number> = { fernando: p.parteFernando, fernanda: p.parteFernanda }
     const dividida = !n.particular && n.divisao.tipo !== "nenhuma" && n.valorCentavos !== null
     const ids = await sql.begin(async (tx) => {
-      if (!dividida) return [await inserirConta(tx, { ...n, ...p, grupoId: null })]
+      if (!dividida) return [await inserirConta(tx, { ...n, ...p, grupoId: null, criadoPor: eu })]
       const grupoId = crypto.randomUUID()
       const donos = ([eu, outra(eu)] as Pessoa[]).filter((d) => valores[d] > 0)
       const criadas: string[] = []
       for (const d of donos) {
         criadas.push(await inserirConta(tx, {
           ...n, pagador: d, valorCentavos: valores[d], divisao: { tipo: "nenhuma" },
-          parteFernando: d === "fernando" ? valores[d] : 0, parteFernanda: d === "fernanda" ? valores[d] : 0, grupoId,
+          parteFernando: d === "fernando" ? valores[d] : 0, parteFernanda: d === "fernanda" ? valores[d] : 0, grupoId, criadoPor: eu,
         }))
       }
       return criadas
     })
+    // Conta (ou parte) apontada para o outro pagar: avisa quem paga. Sem await: o aviso nunca atrasa a resposta.
+    const doOutro = n.particular ? undefined : dividida ? valores[outra(eu)] || undefined : n.pagador !== eu ? n.valorCentavos : undefined
+    if (doOutro !== undefined) {
+      void avisarParceiro(sql, deps.enviarPush, eu, { tipo: "apontada", de: eu, conta: n.descricao, valor: doOutro, dividida, mes: n.mes }).catch(() => {})
+    }
     return c.json(await buscarConta(sql, ids[0]), 201)
   })
 

@@ -20,13 +20,13 @@ import { useCatalogo } from "../lib/use-catalogo.ts"
 import { useMes } from "../lib/use-mes.ts"
 import { EsqueletoCartoes, ErroCarregar } from "../ui/estados.tsx"
 import { AppTabBar, BotaoPagar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from "../ui/shell.tsx"
-import { ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
+import { apontadaPor, ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
 import { pagarRapido, podePagarRapido } from "../lib/pagar-rapido.ts"
 import { PartesDaConta } from "../ui/partes.tsx"
 import { PagarSheet } from "./pagar-sheet.tsx"
 
-function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onPagarRapido, onEditar, onExcluir }: {
-  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; totalDaConta?: number; onPagar: () => void; onPagarRapido: () => Promise<unknown>; onEditar: () => void; onExcluir: () => void
+function ContaRow({ conta, origem, fechado, minha, eu, totalDaConta, onPagar, onPagarRapido, onEditar, onExcluir }: {
+  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; eu: Pessoa; totalDaConta?: number; onPagar: () => void; onPagarRapido: () => Promise<unknown>; onEditar: () => void; onExcluir: () => void
 }) {
   const r = conta.repeticao
   const sub = [
@@ -34,14 +34,16 @@ function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onPaga
     conta.status !== "pago" ? textoPrazo(prazoDe(conta), conta.vencimentoDia)?.replace(/^dia/, "vence dia") : null,
     r.tipo === "parcelada" ? `parcela ${r.atual} de ${r.total}` : r.tipo === "fixa" ? "fixa" : null,
     totalDaConta ? `parte de ${brl(totalDaConta)}` : null,
+    apontadaPor(conta, eu),
     !minha ? `só ${PESSOAS[conta.pagador].nome} paga` : null,
   ].filter(Boolean).join(" · ")
-  // Cada um paga, edita e apaga o que é seu; a conta do outro é só para ver.
+  // Cada um paga o que é seu. Quem apontou a conta para o outro também edita e apaga; pagar, só quem paga.
   const aberta = conta.status !== "pago" && !fechado && minha
+  const mexe = minha || (conta.criadoPor === eu && !conta.grupoId)
   return (
     <li className="group/row">
       <SwipeActions
-        trailing={fechado || !minha ? [] : [
+        trailing={fechado || !mexe ? [] : [
           ...(aberta ? [{ label: "Pagar", icon: <CheckIcon />, tone: "success" as const, onAction: onPagar }] : []),
           { label: "Editar", icon: <PencilIcon />, tone: "neutral" as const, onAction: onEditar },
           { label: "Excluir", icon: <Trash2Icon />, tone: "danger" as const, destructive: true, onAction: onExcluir },
@@ -196,6 +198,7 @@ export function Contas() {
                         origem={c.origemId ? origens.get(c.origemId) : undefined}
                         fechado={fechado}
                         minha={c.pagador === eu}
+                        eu={eu}
                         totalDaConta={totalDaConta(c)}
                         onPagar={() => { setAPagar(c); setAberto(true) }}
                         onPagarRapido={() => pagarRapido(c, catalogo, recarregar)}

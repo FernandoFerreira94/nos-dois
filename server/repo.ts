@@ -22,6 +22,7 @@ type LinhaConta = {
   divisao: Divisao["tipo"]; divisao_param: number | null; parte_fernando_centavos: number; parte_fernanda_centavos: number
   grupo_id: string | null
   particular: boolean
+  criado_por: Conta["pagador"] | null
 }
 type LinhaPagamento = {
   id: string; conta_id: string; valor_centavos: number; pago_em: string; categoria_id: string | null; comprovante_id: string | null
@@ -38,7 +39,7 @@ export function contaDaLinha(l: LinhaConta, pagamentos: Pagamento[]): Conta {
   return {
     id: l.id, mes: l.mes, descricao: l.descricao, valorCentavos: l.valor_centavos, pagador: l.pagador_id, origemId: l.origem_id,
     vencimentoDia: l.vencimento_dia, repeticao, divisao, parteFernando: l.parte_fernando_centavos, parteFernanda: l.parte_fernanda_centavos,
-    grupoId: l.grupo_id, particular: l.particular, pagamentos,
+    grupoId: l.grupo_id, particular: l.particular, criadoPor: l.criado_por ?? null, pagamentos,
   }
 }
 
@@ -72,15 +73,15 @@ async function comPagamentos(sql: Exec, linhas: LinhaConta[]): Promise<Conta[]> 
   return linhas.map((l) => contaDaLinha(l, pags.filter((p) => p.conta_id === l.id).map(pagamentoDaLinha)))
 }
 
-export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos" | "particular"> & { particular?: boolean; id?: string; origemContaId?: string | null }): Promise<string> {
+export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos" | "particular" | "criadoPor"> & { particular?: boolean; criadoPor?: Conta["pagador"] | null; id?: string; origemContaId?: string | null }): Promise<string> {
   const d = divisaoParaBanco(c.divisao)
   const r = repeticaoParaBanco(c.repeticao)
   const [{ id }] = await sql<{ id: string }[]>`
     insert into conta (id, mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular)
+      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular, criado_por)
     values (coalesce(${c.id ?? null}::uuid, gen_random_uuid()), ${c.mes}, ${c.descricao}, ${c.valorCentavos}, ${c.pagador}, ${c.origemId},
       ${c.vencimentoDia}, ${r.tipo}, ${r.parcela_atual}, ${r.parcelas_total}, ${d.divisao}, ${d.divisao_param},
-      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null}, ${c.grupoId ?? null}, ${c.particular ?? false})
+      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null}, ${c.grupoId ?? null}, ${c.particular ?? false}, ${c.criadoPor ?? null})
     returning id`
   return id
 }

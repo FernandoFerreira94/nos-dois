@@ -55,12 +55,12 @@ export function rotasMeses(deps: Deps) {
       // Fixas e parcelas não terminadas vão para o mês seguinte, sem pagamentos. Idempotente por (origem_conta_id, mes).
       const novas = await tx`
         insert into conta (mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular)
+          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular, criado_por)
         select ${seguinte}, descricao, case when valor_variavel then null else valor_centavos end, pagador_id, origem_id, vencimento_dia, tipo,
           case when tipo = 'parcelada' then parcela_atual + 1 end, parcelas_total,
           divisao, divisao_param,
           case when valor_variavel then 0 else parte_fernando_centavos end, case when valor_variavel then 0 else parte_fernanda_centavos end,
-          id, valor_variavel, grupo_id, particular
+          id, valor_variavel, grupo_id, particular, criado_por
         from conta
         where mes = ${mes} and excluida_em is null
           and (tipo = 'fixa' or (tipo = 'parcelada' and parcela_atual < parcelas_total))

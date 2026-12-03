@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest"
 import type { ContaComStatus } from "../../shared/tipos.ts"
-import { categoriaLembrada, lembrarCategoria, ordenarAPagar, prazoDe, sugestoesDeContas, textoPrazo } from "./agilizar.ts"
+import { apontadaPor, categoriaLembrada, lembrarCategoria, ordenarAPagar, prazoDe, sugestoesDeContas, textoPrazo } from "./agilizar.ts"
 
 const HOJE = new Date("2026-12-10T15:00:00Z") // 10/12 em São Paulo
 
 function conta(p: Partial<ContaComStatus>): ContaComStatus {
   return {
     id: crypto.randomUUID(), mes: "2026-12", descricao: "Luz", valorCentavos: 10000, pagador: "fernando", origemId: null, vencimentoDia: null,
-    repeticao: { tipo: "avulsa" }, divisao: { tipo: "nenhuma" }, parteFernando: 10000, parteFernanda: 0, grupoId: null, particular: false,
+    repeticao: { tipo: "avulsa" }, divisao: { tipo: "nenhuma" }, parteFernando: 10000, parteFernanda: 0, grupoId: null, particular: false, criadoPor: null,
     pagamentos: [], status: "pendente", pagoCentavos: 0, restanteCentavos: 10000, ...p,
   }
 }
@@ -70,5 +70,14 @@ describe("sugestoesDeContas", () => {
   it("filtra pelo que foi digitado", () => {
     const todas = [conta({ descricao: "Mercado" }), conta({ descricao: "Gasolina" })]
     expect(sugestoesDeContas(todas, "fernando", [], "merc").map((s) => s.descricao)).toEqual(["Mercado"])
+  })
+})
+
+describe("apontadaPor", () => {
+  it("só quando quem criou não é quem paga", () => {
+    expect(apontadaPor({ criadoPor: "fernando", pagador: "fernanda" }, "fernanda")).toBe("criada por Fernando")
+    expect(apontadaPor({ criadoPor: "fernando", pagador: "fernanda" }, "fernando")).toBe("você criou")
+    expect(apontadaPor({ criadoPor: "fernanda", pagador: "fernanda" }, "fernando")).toBeNull()
+    expect(apontadaPor({ criadoPor: null, pagador: "fernanda" }, "fernando")).toBeNull()
   })
 })

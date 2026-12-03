@@ -18,4 +18,14 @@ describe("textoDoAviso", () => {
     expect(a.corpo).toBe("R$ 56,62 de dezembro")
     expect(a.url).toBe("/resumo?mes=2026-12")
   })
+  it("conta apontada para o outro pagar", () => {
+    const a = nbsp(textoDoAviso({ tipo: "apontada", de: "fernando", conta: "Luz", valor: 12000, dividida: false, mes: "2026-12" }))
+    expect([a.titulo, a.corpo, a.url]).toEqual(["Fernando pôs Luz para você pagar", "R$ 120,00 · dezembro", "/contas?mes=2026-12"])
+  })
+  it("parte de conta dividida e conta sem valor", () => {
+    expect(nbsp(textoDoAviso({ tipo: "apontada", de: "fernanda", conta: "Mercado", valor: 5000, dividida: true, mes: "2026-12" }))).toMatchObject({
+      titulo: "Fernanda dividiu Mercado com você", corpo: "Sua parte: R$ 50,00 · dezembro",
+    })
+    expect(textoDoAviso({ tipo: "apontada", de: "fernando", conta: "Água", valor: null, dividida: false, mes: "2026-12" }).corpo).toBe("Sem valor ainda · dezembro")
+  })
 })
