@@ -43,7 +43,9 @@ export function validarNovaConta(b: Record<string, unknown>): NovaConta | ErroCa
   if ("campo" in repeticao) return repeticao
   const divisao = validarDivisao(b.divisao)
   if ("campo" in divisao) return divisao
+  if (b.particular != null && typeof b.particular !== "boolean") return erro("particular", "Particular inválido.")
   return {
+    particular: b.particular === true,
     // 0 é "sem valor ainda": o primeiro pagamento define o valor.
     mes: b.mes, descricao, valorCentavos: (b.valorCentavos as number | null) || null, pagador: b.pagador as Pessoa,
     origemId: (b.origemId as string | null) ?? null, vencimentoDia: (b.vencimentoDia as number | null) ?? null, repeticao, divisao,
@@ -66,15 +68,17 @@ export function rotasContas(deps: Deps) {
   r.post("/", async (c) => {
     const b = await lerJson(c)
     if (!b) return erroCampo(c, "corpo", "Corpo inválido.")
-    const n = validarNovaConta(b)
-    if ("campo" in n) return c.json(n, 422)
+    const v = validarNovaConta(b)
+    if ("campo" in v) return c.json(v, 422)
+    // Particular é sempre de quem cria e nunca dividida.
+    const n: NovaConta = v.particular ? { ...v, pagador: c.get("pessoa"), divisao: { tipo: "nenhuma" } } : v
     const p = partes(n)
     if ("campo" in p) return c.json(p, 422)
     if (await mesFechado(sql, n.mes)) return c.json({ mensagem: "mês fechado" }, 409)
     // Conta dividida (e com valor) vira uma conta por pessoa: cada um vê e paga a sua parte.
     const eu = c.get("pessoa")
     const valores: Record<Pessoa, number> = { fernando: p.parteFernando, fernanda: p.parteFernanda }
-    const dividida = n.divisao.tipo !== "nenhuma" && n.valorCentavos !== null
+    const dividida = !n.particular && n.divisao.tipo !== "nenhuma" && n.valorCentavos !== null
     const ids = await sql.begin(async (tx) => {
       if (!dividida) return [await inserirConta(tx, { ...n, ...p, grupoId: null })]
       const grupoId = crypto.randomUUID()
@@ -93,7 +97,7 @@ export function rotasContas(deps: Deps) {
 
   r.patch("/:id", async (c) => {
     const id = c.req.param("id")
-    const atual = UUID.test(id) ? await buscarConta(sql, id) : null
+    const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual || atual.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
     const b = await lerJson(c)
     if (!b) return erroCampo(c, "corpo", "Corpo inválido.")
@@ -101,6 +105,8 @@ export function rotasContas(deps: Deps) {
     const { id: _i, pagamentos: _p, parteFernando: _a, parteFernanda: _b, excluida: _e, grupoId: _g, ...base } = atual
     const n = validarNovaConta({ ...base, ...b })
     if ("campo" in n) return c.json(n, 422)
+    if (n.particular && (n.pagador !== c.get("pessoa") || n.divisao.tipo !== "nenhuma" || atual.grupoId))
+      return erroCampo(c, "particular", "Só uma conta sua e não dividida pode ser particular.")
     // Dividir só ao criar: cada parte é de uma pessoa e não muda de dono.
     if (n.divisao.tipo !== "nenhuma" && atual.divisao.tipo === "nenhuma") return erroCampo(c, "divisao", "Para dividir, crie a conta de novo.")
     if (atual.grupoId && n.pagador !== atual.pagador) return erroCampo(c, "pagador", "Esta parte é de quem paga e não troca de dono.")
@@ -112,14 +118,14 @@ export function rotasContas(deps: Deps) {
     await sql`update conta set mes = ${n.mes}, descricao = ${n.descricao}, valor_centavos = ${n.valorCentavos}, pagador_id = ${n.pagador},
       origem_id = ${n.origemId}, vencimento_dia = ${n.vencimentoDia}, tipo = ${rep.tipo}, parcela_atual = ${rep.parcela_atual},
       parcelas_total = ${rep.parcelas_total}, divisao = ${d.divisao}, divisao_param = ${d.divisao_param},
-      parte_fernando_centavos = ${p.parteFernando}, parte_fernanda_centavos = ${p.parteFernanda}
+      parte_fernando_centavos = ${p.parteFernando}, parte_fernanda_centavos = ${p.parteFernanda}, particular = ${n.particular}
       where id = ${id}`
     return c.json(await buscarConta(sql, id))
   })
 
   r.delete("/:id", async (c) => {
     const id = c.req.param("id")
-    const atual = UUID.test(id) ? await buscarConta(sql, id) : null
+    const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual || atual.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
     if (atual.grupoId && !dono(atual, c.get("pessoa"))) return c.json(soODono(atual), 403)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)
@@ -129,7 +135,7 @@ export function rotasContas(deps: Deps) {
 
   r.post("/:id/restaurar", async (c) => {
     const id = c.req.param("id")
-    const atual = UUID.test(id) ? await buscarConta(sql, id) : null
+    const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual) return c.json({ mensagem: "conta não encontrada" }, 404)
     if (atual.grupoId && !dono(atual, c.get("pessoa"))) return c.json(soODono(atual), 403)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)

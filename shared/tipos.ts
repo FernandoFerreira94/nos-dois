@@ -34,6 +34,8 @@ export type Conta = {
   parteFernanda: number
   /** Conta dividida vira uma conta por pessoa; as partes da mesma conta compartilham o grupo. */
   grupoId: string | null
+  /** Só o dono (pagador) vê e paga; fora das contas e do total do casal. */
+  particular: boolean
   pagamentos: Pagamento[]
 }
 
@@ -65,6 +67,8 @@ export type ResumoMes = {
   acertadoCentavos: number
   parceiroComAvisos: boolean
   porCategoria: { categoria: string; centavos: number }[]
+  /** Contas particulares de quem pediu (as do outro não aparecem). */
+  particulares: { total: number; pago: number; falta: number }
 }
 
 export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda" | "grupoId">

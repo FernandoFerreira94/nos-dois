@@ -36,7 +36,7 @@ export function rotasPagamentos(deps: Deps) {
     try {
       const resultado = await sql.begin(async (tx) => {
         await tx`select 1 from conta where id = ${contaId} for update`
-        const conta = await buscarConta(tx, contaId)
+        const conta = await buscarConta(tx, contaId, pessoa)
         if (!conta || conta.excluida) throw new Recusa(404, { mensagem: "conta não encontrada" })
         if (await mesFechado(tx, conta.mes)) throw new Recusa(409, { mensagem: "mês fechado" })
         // Cada um paga o que é seu, no próprio login.
@@ -58,7 +58,7 @@ export function rotasPagamentos(deps: Deps) {
       })
       const status = statusConta(resultado.conta)
       // Sem await: o aviso nunca atrasa nem derruba a resposta.
-      void avisarParceiro(sql, deps.enviarPush, pessoa, {
+      if (!resultado.conta.particular) void avisarParceiro(sql, deps.enviarPush, pessoa, {
         tipo: "pagamento", quem: pessoa, conta: resultado.conta.descricao, valor: resultado.pagamento.valorCentavos,
         restante: status.restanteCentavos, mes: resultado.conta.mes,
       }).catch(() => {})

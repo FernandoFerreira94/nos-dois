@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, LockIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -73,10 +73,10 @@ function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onEdit
 
 export function Contas() {
   const { mes, resumo, erro, irPara, recarregar } = useMes()
-  const { params } = useLocal()
   const catalogo = useCatalogo()
+  const { params } = useLocal()
   const eu: Pessoa = sessaoAtual()?.pessoa ?? "fernando"
-  const [filtro, setFiltro] = React.useState<"todos" | Pessoa>(eu)
+  const [filtro, setFiltro] = React.useState<"todos" | "particular" | Pessoa>(params.get("ver") === "particular" ? "particular" : eu)
   const [aPagar, setAPagar] = React.useState<ContaComStatus | null>(null)
   const [aberto, setAberto] = React.useState(false)
 
@@ -95,12 +95,13 @@ export function Contas() {
 
   const origens = new Map((catalogo?.origens ?? []).map((o) => [o.id, o.nome]))
   const contas = resumo?.contas ?? []
-  const visiveis = contas.filter((c) => filtro === "todos" || c.pagador === filtro)
+  // Particulares ficam numa aba própria, sem misturar com as contas do casal.
+  const visiveis = filtro === "particular" ? contas.filter((c) => c.particular) : contas.filter((c) => !c.particular && (filtro === "todos" || c.pagador === filtro))
   const pendentes = visiveis.filter((c) => c.status !== "pago")
   const pagas = visiveis.filter((c) => c.status === "pago")
   const somaRestante = pendentes.reduce((n, c) => n + (c.restanteCentavos ?? 0), 0)
   const somaPaga = visiveis.reduce((n, c) => n + c.pagoCentavos, 0)
-  const pessoas = ([eu, outra(eu)] as const).filter((p) => filtro === "todos" || filtro === p)
+  const pessoas = ([eu, outra(eu)] as const).filter((p) => filtro === "todos" || filtro === p || (filtro === "particular" && p === eu))
   // Conta dividida: o total é a soma das partes do mesmo grupo (cada parte é de uma pessoa).
   const grupos = new Map<string, { total: number; n: number }>()
   for (const c of contas) {
@@ -138,10 +139,11 @@ export function Contas() {
     <Screen>
       <NavigationBar title="Contas" large>
         <MonthSwitcher mes={mes} onChange={irPara} className="-mx-2" />
-        <ToggleGroup type="single" variant="segmented" value={filtro} onValueChange={(v) => v && setFiltro(v as typeof filtro)} className="w-full" aria-label="Filtrar por pessoa">
+        <ToggleGroup type="single" variant="segmented" value={filtro} onValueChange={(v) => v && setFiltro(v as typeof filtro)} className="w-full [&_button]:gap-1 [&_button]:px-1.5" aria-label="Filtrar contas">
           <ToggleGroupItem value={eu} className="flex-1"><PersonDot pessoa={eu} /> Minhas</ToggleGroupItem>
           <ToggleGroupItem value={outra(eu)} className="flex-1"><PersonDot pessoa={outra(eu)} /> {PESSOAS[outra(eu)].nome}</ToggleGroupItem>
           <ToggleGroupItem value="todos" className="flex-1">Todas</ToggleGroupItem>
+          <ToggleGroupItem value="particular" className="flex-1">Particular</ToggleGroupItem>
         </ToggleGroup>
       </NavigationBar>
 
@@ -173,7 +175,9 @@ export function Contas() {
                     key={p}
                     className="[&_ul]:shadow-wc"
                     // O tipo do title cruza com o atributo HTML `title` (string): ver DESIGN-NOTAS.md.
-                    title={(<span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
+                    title={(filtro === "particular"
+                      ? <span className="inline-flex items-center gap-2"><LockIcon aria-hidden className="size-4" /> Particulares · só você vê</span>
+                      : <span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
                     footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado || p !== eu ? "" : " · deslize a linha para pagar, editar ou excluir"}`}
                   >
                     {lista.map((c) => (
@@ -194,8 +198,17 @@ export function Contas() {
               })}
               {visiveis.length === 0 && (
                 <Card variant="flat" className="items-center gap-1 rounded-[28px] p-8 text-center">
-                  <p className="font-semibold">{filtro === eu ? "Você não tem contas neste mês" : `${PESSOAS[filtro === "todos" ? outra(eu) : filtro].nome} não tem contas neste mês`}</p>
-                  <p className="text-sm text-muted-foreground">As contas divididas aparecem uma para cada um, com a parte de cada um.</p>
+                  {filtro === "particular" ? (
+                    <>
+                      <p className="font-semibold">Nenhuma conta particular neste mês</p>
+                      <p className="text-sm text-muted-foreground">Na nova conta, ligue "Conta particular": só você vê e ela fica fora das contas do casal.</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold">{filtro === eu ? "Você não tem contas neste mês" : `${PESSOAS[filtro === "todos" ? outra(eu) : filtro].nome} não tem contas neste mês`}</p>
+                      <p className="text-sm text-muted-foreground">As contas divididas aparecem uma para cada um, com a parte de cada um.</p>
+                    </>
+                  )}
                 </Card>
               )}
             </>
