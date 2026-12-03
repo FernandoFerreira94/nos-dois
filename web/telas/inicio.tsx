@@ -14,7 +14,7 @@ import { PullToRefresh } from "@/components/ui/pull-to-refresh"
 import { SegmentedBar } from "@/components/ui/segmented-bar"
 import { brl, mesAnterior, nomeDoMes } from "../../shared/dinheiro.ts"
 import { PESSOAS, type ContaComStatus, type ResumoMes } from "../../shared/tipos.ts"
-import { mesAtual, ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
+import { apontadaPor, mesAtual, ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { pagarRapido, podePagarRapido } from "../lib/pagar-rapido.ts"
 import { sessaoAtual } from "../lib/sessao.ts"
@@ -89,9 +89,9 @@ function LinhaAPagar({ conta, fechado, onAbrir, onPagar }: { conta: ContaComStat
             {conta.particular && <LockIcon aria-label="Particular" className="size-3.5 shrink-0 text-muted-foreground" />}
             <span className="truncate">{conta.descricao}</span>
           </span>
-          {(quando || conta.status === "parcial") && (
+          {(quando || conta.status === "parcial" || apontadaPor(conta, conta.pagador)) && (
             <span className={cn("truncate text-(length:--wc-mobile-text-subhead)", urgente ? "font-medium text-danger" : "text-muted-foreground")}>
-              {[quando, conta.status === "parcial" ? "pago em parte" : null].filter(Boolean).join(" · ")}
+              {[quando, conta.status === "parcial" ? "pago em parte" : null, apontadaPor(conta, conta.pagador)].filter(Boolean).join(" · ")}
             </span>
           )}
         </span>

@@ -174,6 +174,36 @@ test("conta dividida: cada um vê e paga só a sua parte, no próprio login", as
   await expect(page.getByRole("button", { name: /^Robô elétrico\b/ })).toContainText("Pago")
 })
 
+test("conta apontada para a Fernanda: os dois veem quem criou e só ela paga", async ({ page, request }) => {
+  await entrar(page) // Fernando
+  await page.goto("/nova?mes=2027-07")
+  await page.getByLabel("Valor", { exact: true }).fill("15000")
+  await page.getByLabel("Descrição").fill("Farmácia")
+  await page.getByRole("switch", { name: "Dividir conta" }).click()
+  await page.getByRole("radio", { name: /Fernanda/ }).first().click()
+  await expect(page.getByText("Vai para a lista de Fernanda, com o seu nome.")).toBeVisible()
+  await page.screenshot({ path: ".screens/nova-apontada.png", fullPage: true })
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-07/)
+  await page.getByRole("radio", { name: /Fernanda/ }).click()
+  const dele = page.getByRole("button", { name: /^Farmácia\b/ })
+  await expect(dele).toContainText("você criou · só Fernanda paga")
+  await expect(dele).not.toContainText("Toque para marcar como paga")
+  const avisos = (await (await request.get("/__e2e/avisos")).json()) as { aviso: { titulo: string } }[]
+  expect(avisos.map((a) => a.aviso.titulo)).toContain("Fernando pôs Farmácia para você pagar")
+
+  await entrar(page, "fernanda")
+  await page.goto("/?mes=2027-07")
+  await expect(page.getByText("criada por Fernando")).toBeVisible()
+  await page.screenshot({ path: ".screens/inicio-apontada.png", fullPage: true })
+  await page.goto("/contas?mes=2027-07")
+  const dela = page.getByRole("button", { name: /^Farmácia\b/ })
+  await expect(dela).toContainText("criada por Fernando")
+  await dela.click()
+  await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
+  await expect(page.getByRole("button", { name: /^Farmácia\b/ })).toContainText("Pago")
+})
+
 test("trocar o mês depois de digitar a descrição não sai da tela", async ({ page }) => {
   await entrar(page)
   await page.goto("/nova?mes=2027-08")

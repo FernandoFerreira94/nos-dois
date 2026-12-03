@@ -12,7 +12,7 @@ afterAll(() => fim())
 
 describe("migrar", () => {
   it("aplica uma vez e depois não faz nada", async () => {
-    expect(await migrar(sql)).toEqual(["001_inicial", "002_revisao", "003_chave_pix", "004_grupo_conta", "005_particular"])
+    expect(await migrar(sql)).toEqual(["001_inicial", "002_revisao", "003_chave_pix", "004_grupo_conta", "005_particular", "006_criado_por"])
     expect(await migrar(sql)).toEqual([])
   })
   it("cria as 2 pessoas, 5 origens e 8 categorias", async () => {

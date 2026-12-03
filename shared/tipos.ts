@@ -36,6 +36,8 @@ export type Conta = {
   grupoId: string | null
   /** Só o dono (pagador) vê e paga; fora das contas e do total do casal. */
   particular: boolean
+  /** Quem criou (null nas contas antigas). Se não for o pagador, a conta foi apontada para ele pagar. */
+  criadoPor: Pessoa | null
   pagamentos: Pagamento[]
 }
 
@@ -71,7 +73,7 @@ export type ResumoMes = {
   particulares: { total: number; pago: number; falta: number }
 }
 
-export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda" | "grupoId">
+export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda" | "grupoId" | "criadoPor">
 
 export type Catalogo = {
   origens: { id: string; nome: string }[]

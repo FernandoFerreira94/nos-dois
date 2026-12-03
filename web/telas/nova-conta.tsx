@@ -3,7 +3,7 @@ import { HistoryIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputCurrency } from "@/components/ui/input-currency"
 import { ListGroup, ListRow } from "@/components/ui/list-group"
@@ -248,6 +248,7 @@ export function NovaConta() {
             <ToggleGroupItem value="fernando" className={ESCOLHA}><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
             <ToggleGroupItem value="fernanda" className={ESCOLHA}><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
           </ToggleGroup>
+          {quem !== eu && <FieldDescription>Vai para a lista de {parceiro}, com o seu nome.</FieldDescription>}
         </Field>}
 
         <ListGroup title="Detalhes" className="[&_ul]:shadow-wc">

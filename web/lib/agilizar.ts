@@ -1,5 +1,5 @@
 import { diaDe, mesDe } from "../../shared/dinheiro.ts"
-import type { ContaComStatus, Divisao, Pessoa } from "../../shared/tipos.ts"
+import { PESSOAS, type Conta, type ContaComStatus, type Divisao, type Pessoa } from "../../shared/tipos.ts"
 
 /** Situação do vencimento de uma conta em aberto, olhando a data de hoje (São Paulo). */
 export type Prazo = { tipo: "vencida"; dias: number } | { tipo: "hoje" } | { tipo: "breve"; dias: number } | { tipo: "depois"; dias: number } | null
@@ -100,3 +100,9 @@ export function sugestoesDeContas(contas: ContaComStatus[], eu: Pessoa, jaNoMes:
 
 /** Mês corrente (São Paulo). */
 export const mesAtual = () => mesDe(new Date())
+
+/** Conta apontada por um para o outro pagar: texto curto de quem criou (null se quem criou é quem paga). */
+export function apontadaPor(c: Pick<Conta, "criadoPor" | "pagador">, eu: Pessoa): string | null {
+  if (!c.criadoPor || c.criadoPor === c.pagador) return null
+  return c.criadoPor === eu ? "você criou" : `criada por ${PESSOAS[c.criadoPor].nome}`
+}
