@@ -173,3 +173,42 @@ test("conta dividida: cada um vê e paga só a sua parte, no próprio login", as
   await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
   await expect(page.getByRole("button", { name: /^Robô elétrico\b/ })).toContainText("Pago")
 })
+
+test("trocar o mês depois de digitar a descrição não sai da tela", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2027-08")
+  await page.getByLabel("Valor", { exact: true }).fill("1500")
+  await page.getByLabel("Descrição").fill("Farmácia")
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await page.getByRole("button", { name: "Mês anterior" }).click()
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await expect(page).toHaveURL(/\/nova/)
+  await expect(page.getByText(/Setembro/)).toBeVisible()
+  await expect(page.getByLabel("Descrição")).toHaveValue("Farmácia")
+})
+
+test("conta particular: só eu vejo, numa aba separada das contas do casal", async ({ page }) => {
+  await entrar(page) // Fernando
+  await page.goto("/nova?mes=2027-09")
+  await page.getByLabel("Valor", { exact: true }).fill("9900")
+  await page.getByLabel("Descrição").fill("Academia")
+  await page.getByRole("switch", { name: "Conta particular" }).click()
+  await expect(page.getByRole("switch", { name: "Dividir conta" })).toHaveCount(0)
+  await page.screenshot({ path: ".screens/nova-particular.png", fullPage: true })
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-09/)
+  await expect(page.getByRole("button", { name: /^Academia\b/ })).toHaveCount(0) // fora de "Minhas"
+  await page.getByRole("radio", { name: /Particular/ }).click()
+  await expect(page.getByRole("button", { name: /^Academia\b/ })).toContainText(new RegExp(nbsp("R\\$ 99,00")))
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: ".screens/contas-particular.png", fullPage: true })
+  await page.goto("/?mes=2027-09")
+  await expect(page.getByRole("heading", { name: "Suas particulares" })).toBeVisible()
+
+  await entrar(page, "fernanda")
+  await page.goto("/contas?mes=2027-09")
+  await page.getByRole("radio", { name: "Todas" }).click()
+  await expect(page.getByRole("button", { name: /^Academia\b/ })).toHaveCount(0)
+  await page.getByRole("radio", { name: /Particular/ }).click()
+  await expect(page.getByRole("button", { name: /^Academia\b/ })).toHaveCount(0)
+})

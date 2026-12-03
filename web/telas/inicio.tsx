@@ -1,4 +1,4 @@
-import { ArrowRightLeftIcon } from "lucide-react"
+import { ArrowRightLeftIcon, LockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -110,6 +110,23 @@ export function Inicio() {
                 </Card>
               )}
 
+              {resumo.particulares.total > 0 && (
+                <Card variant="elevated" className="gap-2 rounded-[28px] p-5">
+                  <div className="flex items-center gap-3">
+                    <LockIcon aria-hidden className="size-5 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-semibold">Suas particulares</h2>
+                      <p className="text-sm text-muted-foreground">Só você vê. Fora do total do casal.</p>
+                    </div>
+                    <p className="text-xl font-semibold tabular-nums">{brl(resumo.particulares.total)}</p>
+                  </div>
+                  <p className="text-sm text-muted-foreground">Pago {brl(resumo.particulares.pago)} · falta {brl(resumo.particulares.falta)}</p>
+                  <Button asChild variant="soft" shape="pill" className="w-full">
+                    <Link to={`/contas?mes=${mes}&ver=particular`}>Ver particulares</Link>
+                  </Button>
+                </Card>
+              )}
+
               <ListGroup title="Vence logo" footer={vence.length ? undefined : "Nada seu com vencimento marcado neste mês."} className="[&_ul]:shadow-wc">
                 {vence.map((c) => (
                   <ListRow
@@ -117,7 +134,7 @@ export function Inicio() {
                     asChild
                     icon={<PersonDot pessoa={c.pagador} />}
                     title={c.descricao}
-                    subtitle={`${PESSOAS[c.pagador].nome} · dia ${c.vencimentoDia}`}
+                    subtitle={`${c.particular ? "Particular" : PESSOAS[c.pagador].nome} · dia ${c.vencimentoDia}`}
                     detail={<span className="font-medium text-foreground tabular-nums">{brl(c.restanteCentavos ?? c.valorCentavos ?? 0)}</span>}
                     accessory="chevron"
                   >

@@ -42,7 +42,8 @@ export function NovaConta() {
   const [repetir, setRepetir] = React.useState<Repeticao["tipo"]>("avulsa")
   const [parcela, setParcela] = React.useState(1)
   const [parcelas, setParcelas] = React.useState(10)
-  const [dividir, setDividir] = React.useState(true)
+  const [dividirSel, setDividir] = React.useState(true)
+  const [particular, setParticular] = React.useState(false)
   const [tipoDivisao, setTipoDivisao] = React.useState<TipoDivisao>("50_50")
   const [valorEhTotal, setValorEhTotal] = React.useState(true)
   const [jaPaga, setJaPaga] = React.useState(false)
@@ -67,6 +68,7 @@ export function NovaConta() {
       setTravada(!!c.grupoId)
       setDividirEditavel(c.divisao.tipo !== "nenhuma")
       setDescricao(c.descricao)
+      setParticular(c.particular)
       setQuem(c.pagador)
       setOrigem(c.origemId ?? "")
       setVencimento(c.vencimentoDia ? String(c.vencimentoDia) : "")
@@ -82,6 +84,9 @@ export function NovaConta() {
     }, () => {})
   }, [editarId, mesQ])
 
+  const eu: Pessoa = sessaoAtual()?.pessoa ?? "fernando"
+  // Particular: só minha, nunca dividida.
+  const dividir = dividirSel && !particular
   const divisao: Divisao = !dividir ? { tipo: "nenhuma" }
     : tipoDivisao === "percentual" ? { tipo: "percentual", fernandoPct: pct }
     : tipoDivisao === "valor" ? { tipo: "valor", fernandoCentavos: parteFernando ?? 0 }
@@ -90,10 +95,9 @@ export function NovaConta() {
   // Parcelada: por padrão o valor digitado é o total da compra e o app divide pelas parcelas.
   const valorMes = valor && parcelada && valorEhTotal ? valorDaParcela(valor, parcelas) : valor
   const v = valorMes ?? 0
-  const eu: Pessoa = sessaoAtual()?.pessoa ?? "fernando"
   const parceiro = PESSOAS[outra(eu)].nome
   // Conta dividida: cada um paga a sua parte, então quem cria fica com o centavo que sobra.
-  const pagadorFinal: Pessoa = dividir && dividirEditavel && !editarId ? eu : quem
+  const pagadorFinal: Pessoa = particular || (dividir && dividirEditavel && !editarId) ? eu : quem
   let partes = { fernando: 0, fernanda: 0 }
   try {
     partes = dividirValor(v, divisao, pagadorFinal)
@@ -102,7 +106,10 @@ export function NovaConta() {
   }
 
   // O que eu posso marcar como pago agora: só a minha parte (cada um paga no próprio login).
-  const meuValor = dividir && dividirEditavel ? (eu === "fernando" ? partes.fernando : partes.fernanda) : quem === eu ? v : 0
+  const meuValor = dividir && dividirEditavel ? (eu === "fernando" ? partes.fernando : partes.fernanda) : pagadorFinal === eu ? v : 0
+
+  // Particular: conta nova, ou conta minha que não é parte de uma dividida.
+  const podeParticular = !editarId || (!travada && !dividirEditavel && quem === eu)
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
@@ -117,7 +124,7 @@ export function NovaConta() {
         void recarregarCatalogo()
       }
       const repeticao: Repeticao = repetir === "parcelada" ? { tipo: "parcelada", atual: parcela, total: parcelas } : { tipo: repetir }
-      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valorMes, pagador: pagadorFinal, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
+      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valorMes, pagador: pagadorFinal, particular, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
       const salva = await api<{ id: string }>(editarId ? `/api/contas/${editarId}` : "/api/contas", { method: editarId ? "PATCH" : "POST", json: corpo })
       if (!editarId && jaPaga && meuValor > 0) {
         try {
@@ -181,7 +188,13 @@ export function NovaConta() {
           {erroDe("descricao") && <FieldError>{erroDe("descricao")}</FieldError>}
         </Field>
 
-        {!dividir && !travada && <Field>
+        {podeParticular && (
+          <ListGroup className="[&_ul]:shadow-wc" footer={particular ? `Só você vê e paga. Fica fora das contas do casal e ${parceiro} não vê.` : "Conta só sua, separada das contas do casal."}>
+            <ListRow title={<label htmlFor="particular">Conta particular</label>} accessory={<Switch id="particular" size="lg" icons checked={particular} onCheckedChange={setParticular} />} />
+          </ListGroup>
+        )}
+
+        {!dividir && !travada && !particular && <Field>
           <FieldLabel id="quem-label">Quem paga</FieldLabel>
           <ToggleGroup type="single" variant="outline" spacing={2} value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
             <ToggleGroupItem value="fernando" className={ESCOLHA}><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
@@ -234,7 +247,7 @@ export function NovaConta() {
           )}
         </ListGroup>
 
-        {dividirEditavel && <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : "Fica toda com quem paga.")}>
+        {dividirEditavel && !particular && <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : "Fica toda com quem paga.")}>
           <ListRow title={<label htmlFor="dividir">Dividir conta</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />
           {dividir && (
             <li className="grid gap-4 px-4 py-4">
@@ -272,7 +285,7 @@ export function NovaConta() {
             footer={
               meuValor > 0
                 ? jaPaga
-                  ? `Registra o pagamento de ${brl(meuValor)}${dividir ? " da sua parte" : ""} e avisa ${parceiro} quando os avisos estiverem ligados.`
+                  ? particular ? `Registra o pagamento de ${brl(meuValor)}.` : `Registra o pagamento de ${brl(meuValor)}${dividir ? " da sua parte" : ""} e avisa ${parceiro} quando os avisos estiverem ligados.`
                   : dividir ? "Já pagou a sua parte? Marque aqui." : "Já pagou? Marque aqui e a conta já nasce como paga."
                 : v <= 0 ? "Informe o valor para poder marcar como paga."
                 : dividir ? "Você não tem parte nesta conta."

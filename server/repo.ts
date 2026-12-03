@@ -21,6 +21,7 @@ type LinhaConta = {
   vencimento_dia: number | null; tipo: Repeticao["tipo"]; parcela_atual: number | null; parcelas_total: number | null
   divisao: Divisao["tipo"]; divisao_param: number | null; parte_fernando_centavos: number; parte_fernanda_centavos: number
   grupo_id: string | null
+  particular: boolean
 }
 type LinhaPagamento = {
   id: string; conta_id: string; valor_centavos: number; pago_em: string; categoria_id: string | null; comprovante_id: string | null
@@ -37,7 +38,7 @@ export function contaDaLinha(l: LinhaConta, pagamentos: Pagamento[]): Conta {
   return {
     id: l.id, mes: l.mes, descricao: l.descricao, valorCentavos: l.valor_centavos, pagador: l.pagador_id, origemId: l.origem_id,
     vencimentoDia: l.vencimento_dia, repeticao, divisao, parteFernando: l.parte_fernando_centavos, parteFernanda: l.parte_fernanda_centavos,
-    grupoId: l.grupo_id, pagamentos,
+    grupoId: l.grupo_id, particular: l.particular, pagamentos,
   }
 }
 
@@ -48,13 +49,17 @@ export const pagamentoDaLinha = (p: LinhaPagamento): Pagamento => ({
 
 const COLS_PAG = "id, conta_id, valor_centavos, to_char(pago_em, 'YYYY-MM-DD') as pago_em, categoria_id, comprovante_id, registrado_por"
 
-export async function contasDoMes(sql: Exec, mes: string): Promise<Conta[]> {
-  const linhas = await sql<LinhaConta[]>`select * from conta where mes = ${mes} and excluida_em is null order by vencimento_dia nulls last, criado_em, descricao`
+/** Contas do mês. Particulares só as de `pessoa` (sem pessoa: nenhuma particular). */
+export async function contasDoMes(sql: Exec, mes: string, pessoa: Conta["pagador"] | null = null): Promise<Conta[]> {
+  const linhas = await sql<LinhaConta[]>`select * from conta where mes = ${mes} and excluida_em is null
+    and (not particular or pagador_id = ${pessoa}) order by vencimento_dia nulls last, criado_em, descricao`
   return comPagamentos(sql, linhas)
 }
 
-export async function buscarConta(sql: Exec, id: string): Promise<(Conta & { excluida: boolean }) | null> {
+/** Busca uma conta. Com `pessoa`, a particular do outro não existe (null). */
+export async function buscarConta(sql: Exec, id: string, pessoa?: Conta["pagador"]): Promise<(Conta & { excluida: boolean }) | null> {
   const [l] = await sql<(LinhaConta & { excluida_em: Date | null })[]>`select * from conta where id = ${id}`
+  if (l && pessoa && l.particular && l.pagador_id !== pessoa) return null
   if (!l) return null
   const [c] = await comPagamentos(sql, [l])
   return { ...c, excluida: l.excluida_em !== null }
@@ -67,15 +72,15 @@ async function comPagamentos(sql: Exec, linhas: LinhaConta[]): Promise<Conta[]> 
   return linhas.map((l) => contaDaLinha(l, pags.filter((p) => p.conta_id === l.id).map(pagamentoDaLinha)))
 }
 
-export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos"> & { id?: string; origemContaId?: string | null }): Promise<string> {
+export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos" | "particular"> & { particular?: boolean; id?: string; origemContaId?: string | null }): Promise<string> {
   const d = divisaoParaBanco(c.divisao)
   const r = repeticaoParaBanco(c.repeticao)
   const [{ id }] = await sql<{ id: string }[]>`
     insert into conta (id, mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id)
+      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular)
     values (coalesce(${c.id ?? null}::uuid, gen_random_uuid()), ${c.mes}, ${c.descricao}, ${c.valorCentavos}, ${c.pagador}, ${c.origemId},
       ${c.vencimentoDia}, ${r.tipo}, ${r.parcela_atual}, ${r.parcelas_total}, ${d.divisao}, ${d.divisao_param},
-      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null}, ${c.grupoId ?? null})
+      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null}, ${c.grupoId ?? null}, ${c.particular ?? false})
     returning id`
   return id
 }

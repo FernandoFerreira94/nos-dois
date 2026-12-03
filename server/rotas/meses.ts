@@ -13,7 +13,11 @@ export function rotasMeses(deps: Deps) {
   r.get("/:mes", async (c) => {
     const mes = c.req.param("mes")
     if (!mesValido(mes)) return erroCampo(c, "mes", "Mês inválido.")
-    const contas = await contasDoMes(sql, mes)
+    const eu = c.get("pessoa")
+    const visiveis = await contasDoMes(sql, mes, eu)
+    // Particulares ficam fora das contas do casal: total, divisão, categorias e acerto.
+    const contas = visiveis.filter((k) => !k.particular)
+    const minhas = totaisDoMes(visiveis.filter((k) => k.particular))
     const [[fechado], feitos, [avisos], categorias] = await Promise.all([
       sql`select 1 from mes_fechado where mes = ${mes}`,
       sql<{ de: "fernando" | "fernanda"; para: "fernando" | "fernanda"; valorCentavos: number }[]>`
@@ -31,13 +35,14 @@ export function rotasMeses(deps: Deps) {
     const resumo: ResumoMes = {
       mes,
       fechado: !!fechado,
-      contas: contas.map((k) => ({ ...k, ...statusConta(k) })),
+      contas: visiveis.map((k) => ({ ...k, ...statusConta(k) })),
       totais: totaisDoMes(contas),
       acerto: pendente,
       acertado: feitos.length > 0 && pendente === null,
       acertadoCentavos: feitos.reduce((n, a) => n + a.valorCentavos, 0),
       parceiroComAvisos: !!avisos,
       porCategoria: [...porCat].map(([categoria, centavos]) => ({ categoria, centavos })).sort((a, b) => b.centavos - a.centavos),
+      particulares: { total: minhas.total, pago: minhas.pago, falta: minhas.falta },
     }
     return c.json(resumo)
   })
@@ -50,12 +55,12 @@ export function rotasMeses(deps: Deps) {
       // Fixas e parcelas não terminadas vão para o mês seguinte, sem pagamentos. Idempotente por (origem_conta_id, mes).
       const novas = await tx`
         insert into conta (mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id)
+          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular)
         select ${seguinte}, descricao, case when valor_variavel then null else valor_centavos end, pagador_id, origem_id, vencimento_dia, tipo,
           case when tipo = 'parcelada' then parcela_atual + 1 end, parcelas_total,
           divisao, divisao_param,
           case when valor_variavel then 0 else parte_fernando_centavos end, case when valor_variavel then 0 else parte_fernanda_centavos end,
-          id, valor_variavel, grupo_id
+          id, valor_variavel, grupo_id, particular
         from conta
         where mes = ${mes} and excluida_em is null
           and (tipo = 'fixa' or (tipo = 'parcelada' and parcela_atual < parcelas_total))
