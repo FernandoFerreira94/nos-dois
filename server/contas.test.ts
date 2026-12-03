@@ -35,16 +35,19 @@ describe("GET /api/meses/:mes", () => {
 })
 
 describe("contas", () => {
-  it("POST calcula as partes no servidor (centavo extra com quem pagou)", async () => {
-    const r = await t.req("/api/contas", { method: "POST", json: nova({ parteFernando: 1, parteFernanda: 1 }) })
+  it("POST calcula as partes no servidor e devolve a parte de quem criou (centavo extra com quem paga)", async () => {
+    const r = await t.req("/api/contas", { method: "POST", json: nova({ descricao: "Viagem de dois", parteFernando: 1, parteFernanda: 1 }) })
     expect(r.status).toBe(201)
     const c = await r.json()
-    expect([c.parteFernando, c.parteFernanda]).toEqual([5662, 5663])
+    expect([c.pagador, c.valorCentavos, c.parteFernando, c.parteFernanda]).toEqual(["fernando", 5662, 5662, 0])
+    const m = await (await t.req("/api/meses/2026-12")).json()
+    const doPar = m.contas.filter((x: { descricao: string }) => x.descricao === "Viagem de dois")
+    expect(doPar.map((x: { pagador: string; valorCentavos: number }) => [x.pagador, x.valorCentavos]).sort()).toEqual([["fernanda", 5663], ["fernando", 5662]])
   })
   it("valor 0 é tratado como sem valor (revisão I2)", async () => {
     const c = await (await t.req("/api/contas", { method: "POST", json: nova({ descricao: "Caixa", valorCentavos: 0 }) })).json()
     expect(c.valorCentavos).toBeNull()
-    const r = await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 5000, pagoEm: "2026-12-10" } })
+    const r = await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", pessoa: c.pagador, json: { valorCentavos: 5000, pagoEm: "2026-12-10" } })
     expect(r.status).toBe(201)
   })
   it("vencimentoDia 32 → 422 com campo", async () => {
@@ -65,12 +68,12 @@ describe("contas", () => {
     expect(r.status).toBe(422)
     expect((await r.json()).campo).toBe("divisao")
   })
-  it("PATCH muda o valor e recalcula as partes", async () => {
+  it("PATCH muda o valor da minha parte e recalcula as partes", async () => {
     const c = await (await t.req("/api/contas", { method: "POST", json: nova({ descricao: "Mercado", valorCentavos: 5000 }) })).json()
     const r = await t.req(`/api/contas/${c.id}`, { method: "PATCH", json: { valorCentavos: 6001 } })
     expect(r.status).toBe(200)
     const d = await r.json()
-    expect([d.valorCentavos, d.parteFernando, d.parteFernanda]).toEqual([6001, 3000, 3001])
+    expect([d.valorCentavos, d.parteFernando, d.parteFernanda]).toEqual([6001, 6001, 0])
   })
   it("DELETE e restaurar", async () => {
     const c = await (await t.req("/api/contas", { method: "POST", json: nova({ descricao: "Apagar" }) })).json()

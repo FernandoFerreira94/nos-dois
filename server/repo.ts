@@ -20,6 +20,7 @@ type LinhaConta = {
   id: string; mes: string; descricao: string; valor_centavos: number | null; pagador_id: Conta["pagador"]; origem_id: string | null
   vencimento_dia: number | null; tipo: Repeticao["tipo"]; parcela_atual: number | null; parcelas_total: number | null
   divisao: Divisao["tipo"]; divisao_param: number | null; parte_fernando_centavos: number; parte_fernanda_centavos: number
+  grupo_id: string | null
 }
 type LinhaPagamento = {
   id: string; conta_id: string; valor_centavos: number; pago_em: string; categoria_id: string | null; comprovante_id: string | null
@@ -36,7 +37,7 @@ export function contaDaLinha(l: LinhaConta, pagamentos: Pagamento[]): Conta {
   return {
     id: l.id, mes: l.mes, descricao: l.descricao, valorCentavos: l.valor_centavos, pagador: l.pagador_id, origemId: l.origem_id,
     vencimentoDia: l.vencimento_dia, repeticao, divisao, parteFernando: l.parte_fernando_centavos, parteFernanda: l.parte_fernanda_centavos,
-    pagamentos,
+    grupoId: l.grupo_id, pagamentos,
   }
 }
 
@@ -71,10 +72,10 @@ export async function inserirConta(sql: Exec, c: Omit<Conta, "id" | "pagamentos"
   const r = repeticaoParaBanco(c.repeticao)
   const [{ id }] = await sql<{ id: string }[]>`
     insert into conta (id, mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel)
+      divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id)
     values (coalesce(${c.id ?? null}::uuid, gen_random_uuid()), ${c.mes}, ${c.descricao}, ${c.valorCentavos}, ${c.pagador}, ${c.origemId},
       ${c.vencimentoDia}, ${r.tipo}, ${r.parcela_atual}, ${r.parcelas_total}, ${d.divisao}, ${d.divisao_param},
-      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null})
+      ${c.parteFernando}, ${c.parteFernanda}, ${c.origemContaId ?? null}, ${c.valorCentavos === null}, ${c.grupoId ?? null})
     returning id`
   return id
 }

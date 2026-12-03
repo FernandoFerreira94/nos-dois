@@ -32,6 +32,7 @@ function conta(mes: string, e: Entrada): Conta & { origemContaId?: string } {
     divisao,
     parteFernando: partes.fernando,
     parteFernanda: partes.fernanda,
+    grupoId: null,
     origemContaId: e.origemContaId,
     pagamentos: e.pago
       ? [{ id: e.id.replace(/.$/, "f"), contaId: e.id, valorCentavos: e.valor ?? 0, pagoEm: e.pago.em, categoriaId: e.pago.categoria ?? null, comprovanteId: null, registradoPor: e.pagador }]

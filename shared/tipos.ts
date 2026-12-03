@@ -32,6 +32,8 @@ export type Conta = {
   divisao: Divisao
   parteFernando: number
   parteFernanda: number
+  /** Conta dividida vira uma conta por pessoa; as partes da mesma conta compartilham o grupo. */
+  grupoId: string | null
   pagamentos: Pagamento[]
 }
 
@@ -65,7 +67,7 @@ export type ResumoMes = {
   porCategoria: { categoria: string; centavos: number }[]
 }
 
-export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda">
+export type NovaConta = Omit<Conta, "id" | "pagamentos" | "parteFernando" | "parteFernanda" | "grupoId">
 
 export type Catalogo = {
   origens: { id: string; nome: string }[]

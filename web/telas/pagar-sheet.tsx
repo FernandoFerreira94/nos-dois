@@ -30,12 +30,15 @@ const ICONES: Record<string, React.ReactNode> = {
 /** Bottom sheet "Marcar como paga": valor (pode ser parcial), categoria, data e comprovante opcional. */
 export function PagarSheet({
   conta,
+  totalDaConta,
   open,
   onOpenChange,
   parceiroComAvisos,
   onPago,
 }: {
   conta: ContaComStatus | null
+  /** Conta dividida: o total das partes, para mostrar "sua parte de R$ X". */
+  totalDaConta?: number
   open: boolean
   onOpenChange: (o: boolean) => void
   parceiroComAvisos: boolean
@@ -110,8 +113,14 @@ export function PagarSheet({
           </DrawerDescription>
         </DrawerHeader>
         <DrawerBody className="grid gap-6">
-          {(conta.repeticao.tipo === "parcelada" || conta.divisao.tipo !== "nenhuma") && conta.valorCentavos != null && (
+          {(conta.repeticao.tipo === "parcelada" || conta.divisao.tipo !== "nenhuma" || totalDaConta) && conta.valorCentavos != null && (
             <div className="grid gap-1.5 rounded-2xl bg-muted p-3 text-sm">
+              {totalDaConta && (
+                <p>
+                  Sua parte: <strong className="tabular-nums">{brl(conta.valorCentavos)}</strong>
+                  <span className="text-muted-foreground"> · conta de {brl(totalDaConta)}</span>
+                </p>
+              )}
               {conta.repeticao.tipo === "parcelada" && (
                 <p>
                   Parcela {conta.repeticao.atual} de {conta.repeticao.total}: <strong className="tabular-nums">{brl(conta.valorCentavos)}</strong>

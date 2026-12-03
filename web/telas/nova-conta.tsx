@@ -46,6 +46,9 @@ export function NovaConta() {
   const [tipoDivisao, setTipoDivisao] = React.useState<TipoDivisao>("50_50")
   const [valorEhTotal, setValorEhTotal] = React.useState(true)
   const [jaPaga, setJaPaga] = React.useState(false)
+  // Editar: parte de conta dividida não troca de dono nem divide de novo; conta antiga dividida ainda pode ajustar a divisão.
+  const [travada, setTravada] = React.useState(false)
+  const [dividirEditavel, setDividirEditavel] = React.useState(!editarId)
   const [pagoEm, setPagoEm] = React.useState(diaDe(new Date()))
   const [pct, setPct] = React.useState(50)
   const [parteFernando, setParteFernando] = React.useState<number | null>(null)
@@ -61,6 +64,8 @@ export function NovaConta() {
       setMes(c.mes)
       setValor(c.valorCentavos)
       setValorEhTotal(false) // o que está salvo é o valor de cada parcela
+      setTravada(!!c.grupoId)
+      setDividirEditavel(c.divisao.tipo !== "nenhuma")
       setDescricao(c.descricao)
       setQuem(c.pagador)
       setOrigem(c.origemId ?? "")
@@ -85,13 +90,19 @@ export function NovaConta() {
   // Parcelada: por padrão o valor digitado é o total da compra e o app divide pelas parcelas.
   const valorMes = valor && parcelada && valorEhTotal ? valorDaParcela(valor, parcelas) : valor
   const v = valorMes ?? 0
-  const eu = sessaoAtual()?.pessoa ?? "fernando"
+  const eu: Pessoa = sessaoAtual()?.pessoa ?? "fernando"
+  const parceiro = PESSOAS[outra(eu)].nome
+  // Conta dividida: cada um paga a sua parte, então quem cria fica com o centavo que sobra.
+  const pagadorFinal: Pessoa = dividir && dividirEditavel && !editarId ? eu : quem
   let partes = { fernando: 0, fernanda: 0 }
   try {
-    partes = dividirValor(v, divisao, quem)
+    partes = dividirValor(v, divisao, pagadorFinal)
   } catch {
     partes = { fernando: Math.min(parteFernando ?? 0, v), fernanda: Math.max(0, v - (parteFernando ?? 0)) }
   }
+
+  // O que eu posso marcar como pago agora: só a minha parte (cada um paga no próprio login).
+  const meuValor = dividir && dividirEditavel ? (eu === "fernando" ? partes.fernando : partes.fernanda) : quem === eu ? v : 0
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
@@ -106,11 +117,11 @@ export function NovaConta() {
         void recarregarCatalogo()
       }
       const repeticao: Repeticao = repetir === "parcelada" ? { tipo: "parcelada", atual: parcela, total: parcelas } : { tipo: repetir }
-      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valorMes, pagador: quem, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
+      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valorMes, pagador: pagadorFinal, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
       const salva = await api<{ id: string }>(editarId ? `/api/contas/${editarId}` : "/api/contas", { method: editarId ? "PATCH" : "POST", json: corpo })
-      if (!editarId && jaPaga && v > 0) {
+      if (!editarId && jaPaga && meuValor > 0) {
         try {
-          await api(`/api/contas/${salva.id}/pagamentos`, { method: "POST", json: { valorCentavos: v, pagoEm, categoriaId: null, comprovanteId: null } })
+          await api(`/api/contas/${salva.id}/pagamentos`, { method: "POST", json: { valorCentavos: meuValor, pagoEm, categoriaId: null, comprovanteId: null } })
           capsule.success("Conta salva e marcada como paga")
         } catch {
           capsule.error("Conta salva, mas o pagamento não foi registrado", { description: "Abra a conta e toque em Pagar." })
@@ -170,13 +181,13 @@ export function NovaConta() {
           {erroDe("descricao") && <FieldError>{erroDe("descricao")}</FieldError>}
         </Field>
 
-        <Field>
+        {!dividir && !travada && <Field>
           <FieldLabel id="quem-label">Quem paga</FieldLabel>
           <ToggleGroup type="single" variant="outline" spacing={2} value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
             <ToggleGroupItem value="fernando" className={ESCOLHA}><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
             <ToggleGroupItem value="fernanda" className={ESCOLHA}><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
           </ToggleGroup>
-        </Field>
+        </Field>}
 
         <ListGroup title="Detalhes" className="[&_ul]:shadow-wc">
           <SelectList
@@ -223,7 +234,7 @@ export function NovaConta() {
           )}
         </ListGroup>
 
-        <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? "Entra no acerto do mês." : "Fica toda com quem paga.")}>
+        {dividirEditavel && <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : "Fica toda com quem paga.")}>
           <ListRow title={<label htmlFor="dividir">Dividir conta</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />
           {dividir && (
             <li className="grid gap-4 px-4 py-4">
@@ -252,16 +263,24 @@ export function NovaConta() {
               />}
             </li>
           )}
-        </ListGroup>
+        </ListGroup>}
 
         {!editarId && (
           <ListGroup
             title="Pagamento"
             className="[&_ul]:shadow-wc"
-            footer={v > 0 ? (jaPaga ? `Registra o pagamento de ${brl(v)} e avisa ${PESSOAS[outra(eu)].nome} quando os avisos estiverem ligados.` : "Já pagou? Marque aqui e a conta já nasce como paga.") : "Informe o valor para poder marcar como paga."}
+            footer={
+              meuValor > 0
+                ? jaPaga
+                  ? `Registra o pagamento de ${brl(meuValor)}${dividir ? " da sua parte" : ""} e avisa ${parceiro} quando os avisos estiverem ligados.`
+                  : dividir ? "Já pagou a sua parte? Marque aqui." : "Já pagou? Marque aqui e a conta já nasce como paga."
+                : v <= 0 ? "Informe o valor para poder marcar como paga."
+                : dividir ? "Você não tem parte nesta conta."
+                : `Só ${PESSOAS[quem].nome} pode marcar esta conta como paga.`
+            }
           >
-            <ListRow title={<label htmlFor="ja-paga">Já está paga</label>} accessory={<Switch id="ja-paga" size="lg" icons checked={jaPaga && v > 0} onCheckedChange={setJaPaga} disabled={v <= 0} />} />
-            {jaPaga && v > 0 && (
+            <ListRow title={<label htmlFor="ja-paga">{dividir ? "Já paguei a minha parte" : "Já está paga"}</label>} accessory={<Switch id="ja-paga" size="lg" icons checked={jaPaga && meuValor > 0} onCheckedChange={setJaPaga} disabled={meuValor <= 0} />} />
+            {jaPaga && meuValor > 0 && (
               <ListRow
                 title={<label htmlFor="pago-em">Pago em</label>}
                 accessory={<Input id="pago-em" type="date" value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} className="h-(--wc-mobile-control-md) w-44 rounded-2xl" />}

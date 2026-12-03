@@ -1,6 +1,7 @@
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { dividir, statusConta } from "../../shared/dinheiro.ts"
+import { PESSOAS } from "../../shared/tipos.ts"
 import type { Ambiente } from "../auth.ts"
 import { formatoDaImagem, gravarComprovante, idDeComprovanteValido, LIMITE_BYTES, lerComprovante } from "../comprovantes.ts"
 import { UUID, erroCampo, lerJson, mesFechado } from "../http.ts"
@@ -11,7 +12,7 @@ import { avisarParceiro } from "../push.ts"
 const DATA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
 class Recusa extends Error {
-  constructor(public status: 404 | 409 | 422, public corpo: Record<string, string>) {
+  constructor(public status: 403 | 404 | 409 | 422, public corpo: Record<string, string>) {
     super(corpo.mensagem)
   }
 }
@@ -38,6 +39,8 @@ export function rotasPagamentos(deps: Deps) {
         const conta = await buscarConta(tx, contaId)
         if (!conta || conta.excluida) throw new Recusa(404, { mensagem: "conta não encontrada" })
         if (await mesFechado(tx, conta.mes)) throw new Recusa(409, { mensagem: "mês fechado" })
+        // Cada um paga o que é seu, no próprio login.
+        if (conta.pagador !== pessoa) throw new Recusa(403, { mensagem: `Só ${PESSOAS[conta.pagador].nome} pode marcar esta conta como paga.` })
         if (conta.valorCentavos === null) {
           // Conta sem valor: o primeiro pagamento define o valor e recalcula as partes.
           const p = dividir(valor, conta.divisao.tipo === "valor" ? { tipo: "nenhuma" } : conta.divisao, conta.pagador)
@@ -70,8 +73,9 @@ export function rotasPagamentos(deps: Deps) {
   r.delete("/pagamentos/:id", async (c) => {
     const id = c.req.param("id")
     if (!UUID.test(id)) return c.json({ mensagem: "pagamento não encontrado" }, 404)
-    const [p] = await sql<{ mes: string }[]>`select c.mes from pagamento p join conta c on c.id = p.conta_id where p.id = ${id}`
+    const [p] = await sql<{ mes: string; pagador_id: "fernando" | "fernanda" }[]>`select c.mes, c.pagador_id from pagamento p join conta c on c.id = p.conta_id where p.id = ${id}`
     if (!p) return c.json({ mensagem: "pagamento não encontrado" }, 404)
+    if (p.pagador_id !== c.get("pessoa")) return c.json({ mensagem: `Só ${PESSOAS[p.pagador_id].nome} pode desfazer este pagamento.` }, 403)
     if (await mesFechado(sql, p.mes)) return c.json({ mensagem: "mês fechado" }, 409)
     await sql`delete from pagamento where id = ${id}`
     return c.body(null, 204)

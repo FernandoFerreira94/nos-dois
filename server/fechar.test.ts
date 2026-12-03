@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest"
+import { inserirConta } from "./repo.ts"
 import { appDeTeste, type AppDeTeste } from "./teste-app.ts"
 
 const conta = (mes: string, descricao: string, repeticao: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -41,7 +42,7 @@ describe("conta fixa sem valor (revisão I3)", () => {
   it("o valor vindo do pagamento não passa para o mês seguinte", async () => {
     const t = await appDeTeste()
     const c = await (await t.req("/api/contas", { method: "POST", json: conta("2026-12", "Caixa", { tipo: "fixa" }, { valorCentavos: null }) })).json()
-    expect((await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 18000, pagoEm: "2026-12-10" } })).status).toBe(201)
+    expect((await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", pessoa: "fernanda", json: { valorCentavos: 18000, pagoEm: "2026-12-10" } })).status).toBe(201)
     await t.req("/api/meses/2026-12/fechar", { method: "POST" })
     const jan = await (await t.req("/api/meses/2027-01")).json()
     expect(jan.contas.find((x: { descricao: string }) => x.descricao === "Caixa").valorCentavos).toBeNull()
@@ -79,8 +80,13 @@ describe("acerto", () => {
     expect((await t.req("/api/meses/2026-12/acerto", { method: "POST" })).status).toBe(409)
   })
   it("pagamento dividido depois do acerto gera um acerto novo só da diferença (revisão I4)", async () => {
-    const c = await (await t.req("/api/contas", { method: "POST", json: { ...conta("2026-12", "Mercado", { tipo: "avulsa" }, { valorCentavos: 24000, divisao: { tipo: "50_50" } }) } })).json()
-    await t.req(`/api/contas/${c.id}/pagamentos`, { method: "POST", json: { valorCentavos: 24000, pagoEm: "2026-12-12" } })
+    // Conta dividida antiga (uma só, paga por quem adiantou): criada direto no banco, porque o app agora separa por pessoa.
+    await inserirConta(t.sql, {
+      mes: "2026-12", descricao: "Mercado", valorCentavos: 24000, pagador: "fernanda", origemId: null, vencimentoDia: 10,
+      repeticao: { tipo: "avulsa" }, divisao: { tipo: "50_50" }, parteFernando: 12000, parteFernanda: 12000, grupoId: null,
+    })
+    const antiga = ((await (await t.req("/api/meses/2026-12")).json()).contas as { id: string; descricao: string }[]).find((x) => x.descricao === "Mercado")!
+    await t.req(`/api/contas/${antiga.id}/pagamentos`, { method: "POST", pessoa: "fernanda", json: { valorCentavos: 24000, pagoEm: "2026-12-12" } })
     const m = await (await t.req("/api/meses/2026-12")).json()
     expect(m.acerto).toEqual({ de: "fernando", para: "fernanda", valorCentavos: 12000 })
     expect(m.acertado).toBe(false)

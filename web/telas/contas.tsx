@@ -13,9 +13,10 @@ import { StatCard } from "@/components/ui/stat-card"
 import { SwipeActions } from "@/components/ui/swipe-actions"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { brl } from "../../shared/dinheiro.ts"
-import { PESSOAS, type ContaComStatus, type Pessoa } from "../../shared/tipos.ts"
+import { outra, PESSOAS, type ContaComStatus, type Pessoa } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar, useLocal } from "../lib/navegacao.ts"
+import { sessaoAtual } from "../lib/sessao.ts"
 import { useCatalogo } from "../lib/use-catalogo.ts"
 import { useMes } from "../lib/use-mes.ts"
 import { EsqueletoCartoes, ErroCarregar } from "../ui/estados.tsx"
@@ -23,20 +24,23 @@ import { AppTabBar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from 
 import { PartesDaConta } from "../ui/partes.tsx"
 import { PagarSheet } from "./pagar-sheet.tsx"
 
-function ContaRow({ conta, origem, fechado, onPagar, onEditar, onExcluir }: {
-  conta: ContaComStatus; origem?: string; fechado: boolean; onPagar: () => void; onEditar: () => void; onExcluir: () => void
+function ContaRow({ conta, origem, fechado, minha, totalDaConta, onPagar, onEditar, onExcluir }: {
+  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; totalDaConta?: number; onPagar: () => void; onEditar: () => void; onExcluir: () => void
 }) {
   const r = conta.repeticao
   const sub = [
     origem && origem !== conta.descricao ? origem : null,
     conta.vencimentoDia ? `vence dia ${conta.vencimentoDia}` : null,
     r.tipo === "parcelada" ? `parcela ${r.atual} de ${r.total}` : r.tipo === "fixa" ? "fixa" : null,
+    totalDaConta ? `parte de ${brl(totalDaConta)}` : null,
+    !minha ? `só ${PESSOAS[conta.pagador].nome} paga` : null,
   ].filter(Boolean).join(" · ")
-  const aberta = conta.status !== "pago" && !fechado
+  // Cada um paga, edita e apaga o que é seu; a conta do outro é só para ver.
+  const aberta = conta.status !== "pago" && !fechado && minha
   return (
     <li className="group/row">
       <SwipeActions
-        trailing={fechado ? [] : [
+        trailing={fechado || !minha ? [] : [
           ...(aberta ? [{ label: "Pagar", icon: <CheckIcon />, tone: "success" as const, onAction: onPagar }] : []),
           { label: "Editar", icon: <PencilIcon />, tone: "neutral" as const, onAction: onEditar },
           { label: "Excluir", icon: <Trash2Icon />, tone: "danger" as const, destructive: true, onAction: onExcluir },
@@ -71,14 +75,15 @@ export function Contas() {
   const { mes, resumo, erro, irPara, recarregar } = useMes()
   const { params } = useLocal()
   const catalogo = useCatalogo()
-  const [filtro, setFiltro] = React.useState<"todos" | Pessoa>("todos")
+  const eu: Pessoa = sessaoAtual()?.pessoa ?? "fernando"
+  const [filtro, setFiltro] = React.useState<"todos" | Pessoa>(eu)
   const [aPagar, setAPagar] = React.useState<ContaComStatus | null>(null)
   const [aberto, setAberto] = React.useState(false)
 
   // Link "Vence logo" do Início abre direto o pagamento (?pagar=<id>).
   const pagarId = params.get("pagar")
   React.useEffect(() => {
-    const c = pagarId && resumo?.contas.find((x) => x.id === pagarId)
+    const c = pagarId && resumo?.contas.find((x) => x.id === pagarId && x.pagador === eu)
     if (c) {
       setAPagar(c)
       setAberto(true)
@@ -86,7 +91,7 @@ export function Contas() {
       u.searchParams.delete("pagar")
       history.replaceState(null, "", u.pathname + u.search)
     }
-  }, [pagarId, resumo])
+  }, [pagarId, resumo, eu])
 
   const origens = new Map((catalogo?.origens ?? []).map((o) => [o.id, o.nome]))
   const contas = resumo?.contas ?? []
@@ -95,7 +100,18 @@ export function Contas() {
   const pagas = visiveis.filter((c) => c.status === "pago")
   const somaRestante = pendentes.reduce((n, c) => n + (c.restanteCentavos ?? 0), 0)
   const somaPaga = visiveis.reduce((n, c) => n + c.pagoCentavos, 0)
-  const pessoas = (["fernando", "fernanda"] as const).filter((p) => filtro === "todos" || filtro === p)
+  const pessoas = ([eu, outra(eu)] as const).filter((p) => filtro === "todos" || filtro === p)
+  // Conta dividida: o total é a soma das partes do mesmo grupo (cada parte é de uma pessoa).
+  const grupos = new Map<string, { total: number; n: number }>()
+  for (const c of contas) {
+    if (!c.grupoId || c.valorCentavos == null) continue
+    const g = grupos.get(c.grupoId) ?? { total: 0, n: 0 }
+    grupos.set(c.grupoId, { total: g.total + c.valorCentavos, n: g.n + 1 })
+  }
+  const totalDaConta = (c: ContaComStatus) => {
+    const g = c.grupoId ? grupos.get(c.grupoId) : undefined
+    return g && g.n > 1 ? g.total : undefined
+  }
   const fechado = !!resumo?.fechado
 
   async function excluir(c: ContaComStatus) {
@@ -123,9 +139,9 @@ export function Contas() {
       <NavigationBar title="Contas" large>
         <MonthSwitcher mes={mes} onChange={irPara} className="-mx-2" />
         <ToggleGroup type="single" variant="segmented" value={filtro} onValueChange={(v) => v && setFiltro(v as typeof filtro)} className="w-full" aria-label="Filtrar por pessoa">
-          <ToggleGroupItem value="todos" className="flex-1">Todos</ToggleGroupItem>
-          <ToggleGroupItem value="fernando" className="flex-1"><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
-          <ToggleGroupItem value="fernanda" className="flex-1"><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
+          <ToggleGroupItem value={eu} className="flex-1"><PersonDot pessoa={eu} /> Minhas</ToggleGroupItem>
+          <ToggleGroupItem value={outra(eu)} className="flex-1"><PersonDot pessoa={outra(eu)} /> {PESSOAS[outra(eu)].nome}</ToggleGroupItem>
+          <ToggleGroupItem value="todos" className="flex-1">Todas</ToggleGroupItem>
         </ToggleGroup>
       </NavigationBar>
 
@@ -158,7 +174,7 @@ export function Contas() {
                     className="[&_ul]:shadow-wc"
                     // O tipo do title cruza com o atributo HTML `title` (string): ver DESIGN-NOTAS.md.
                     title={(<span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
-                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado ? "" : " · deslize a linha para pagar, editar ou excluir"}`}
+                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado || p !== eu ? "" : " · deslize a linha para pagar, editar ou excluir"}`}
                   >
                     {lista.map((c) => (
                       <ContaRow
@@ -166,6 +182,8 @@ export function Contas() {
                         conta={c}
                         origem={c.origemId ? origens.get(c.origemId) : undefined}
                         fechado={fechado}
+                        minha={c.pagador === eu}
+                        totalDaConta={totalDaConta(c)}
                         onPagar={() => { setAPagar(c); setAberto(true) }}
                         onEditar={() => navegar(`/nova?mes=${mes}&editar=${c.id}`)}
                         onExcluir={() => void excluir(c)}
@@ -174,11 +192,17 @@ export function Contas() {
                   </ListGroup>
                 )
               })}
+              {visiveis.length === 0 && (
+                <Card variant="flat" className="items-center gap-1 rounded-[28px] p-8 text-center">
+                  <p className="font-semibold">{filtro === eu ? "Você não tem contas neste mês" : `${PESSOAS[filtro === "todos" ? outra(eu) : filtro].nome} não tem contas neste mês`}</p>
+                  <p className="text-sm text-muted-foreground">As contas divididas aparecem uma para cada um, com a parte de cada um.</p>
+                </Card>
+              )}
             </>
           )}
         </div>
       </PullToRefresh>
-      <PagarSheet conta={aPagar} open={aberto} onOpenChange={setAberto} parceiroComAvisos={!!resumo?.parceiroComAvisos} onPago={recarregar} />
+      <PagarSheet conta={aPagar} totalDaConta={aPagar ? totalDaConta(aPagar) : undefined} open={aberto} onOpenChange={setAberto} parceiroComAvisos={!!resumo?.parceiroComAvisos} onPago={recarregar} />
       <CapsuleToastHost />
       <NotificationBannerHost />
       <AppTabBar ativa="contas" mes={mes} />

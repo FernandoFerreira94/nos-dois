@@ -34,7 +34,7 @@ describe("totais e acerto com os dados reais", () => {
 describe("statusConta", () => {
   const base: Conta = {
     id: "c", mes: "2026-12", descricao: "Nubank", valorCentavos: 6700, pagador: "fernando", origemId: null, vencimentoDia: 15,
-    repeticao: { tipo: "avulsa" }, divisao: { tipo: "nenhuma" }, parteFernando: 6700, parteFernanda: 0, pagamentos: [],
+    repeticao: { tipo: "avulsa" }, divisao: { tipo: "nenhuma" }, parteFernando: 6700, parteFernanda: 0, grupoId: null, pagamentos: [],
   }
   const pag = (v: number) => ({ id: "p" + v, contaId: "c", valorCentavos: v, pagoEm: "2026-12-10", categoriaId: null, comprovanteId: null, registradoPor: "fernando" as const })
   it("pendente", () => expect(statusConta(base)).toEqual({ status: "pendente", pagoCentavos: 0, restanteCentavos: 6700 }))
@@ -57,7 +57,7 @@ describe("acerto com pagamento em partes (revisão I1)", () => {
     const partes = dividir(11325, { tipo: "50_50" }, "fernanda")
     const pag = (n: number) => ({ id: "p" + n, contaId: "c", valorCentavos: 3775, pagoEm: "2026-12-10", categoriaId: null, comprovanteId: null, registradoPor: "fernanda" as const })
     const c: Conta = { id: "c", mes: "2026-12", descricao: "Viagem", valorCentavos: 11325, pagador: "fernanda", origemId: null, vencimentoDia: null,
-      repeticao: { tipo: "avulsa" }, divisao: { tipo: "50_50" }, parteFernando: partes.fernando, parteFernanda: partes.fernanda, pagamentos: [pag(1), pag(2), pag(3)] }
+      repeticao: { tipo: "avulsa" }, divisao: { tipo: "50_50" }, parteFernando: partes.fernando, parteFernanda: partes.fernanda, grupoId: null, pagamentos: [pag(1), pag(2), pag(3)] }
     expect(acertoDoMes([c])).toEqual({ de: "fernando", para: "fernanda", valorCentavos: 5662 })
   })
 })

@@ -40,6 +40,7 @@ test("nova conta aparece em Contas como Pendente", async ({ page }) => {
   await page.goto("/nova?mes=2026-12")
   await page.getByLabel("Valor", { exact: true }).fill("5000")
   await page.getByLabel("Descrição").fill("Mercado")
+  await page.getByRole("switch", { name: "Dividir conta" }).click() // sem dividir: a conta é toda de quem paga
   await page.getByRole("radio", { name: /Fernando/ }).first().click()
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2026-12/)
@@ -67,6 +68,7 @@ test("fechar dezembro leva fixas e parcelas para janeiro", async ({ page }) => {
   await page.getByRole("button", { name: "Fechar mês" }).click()
   await expect(page.getByText("Dezembro fechado").first()).toBeVisible()
   await page.goto("/contas?mes=2027-01")
+  await page.getByRole("radio", { name: "Todas" }).click() // o Empréstimo é da Fernanda
   await expect(page.getByRole("button", { name: /^Empréstimo\b/ })).toContainText("parcela 4 de 10")
 })
 
@@ -108,10 +110,14 @@ test("conta parcelada: o total vira parcelas e a conta dividida mostra a parte d
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2027-03/)
   const linha = page.getByRole("button", { name: /^Lava-louças\b/ })
-  await expect(linha).toContainText(new RegExp(nbsp("R\\$ 400,00")))
+  // Cada um fica com a sua parte: R$ 200,00 por parcela para o Fernando e o mesmo para a Fernanda.
+  await expect(linha).toContainText(new RegExp(nbsp("R\\$ 200,00")))
   await expect(linha).toContainText("parcela 1 de 10")
-  await expect(linha).toContainText(new RegExp(nbsp("Fernando R\\$ 200,00")))
-  await expect(linha).toContainText(new RegExp(nbsp("Fernanda R\\$ 200,00")))
+  await expect(linha).toContainText(new RegExp(nbsp("parte de R\\$ 400,00")))
+  await page.getByRole("radio", { name: /Fernanda/ }).click()
+  const dela = page.getByRole("button", { name: /^Lava-louças\b/ })
+  await expect(dela).toContainText(new RegExp(nbsp("R\\$ 200,00")))
+  await expect(dela).toContainText("só Fernanda paga")
 })
 
 test("nova conta já marcada como paga", async ({ page }) => {
@@ -119,7 +125,7 @@ test("nova conta já marcada como paga", async ({ page }) => {
   await page.goto("/nova?mes=2027-04")
   await page.getByLabel("Valor", { exact: true }).fill("1000")
   await page.getByLabel("Descrição").fill("Padaria")
-  await page.getByRole("switch", { name: "Já está paga" }).click()
+  await page.getByRole("switch", { name: /Já (está paga|paguei)/ }).click()
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2027-04/)
   await expect(page.getByRole("button", { name: /^Padaria\b/ })).toContainText("Pago")
@@ -139,4 +145,31 @@ test("tema: trocar para claro e escuro em Ajustes e lembrar depois de recarregar
   await page.reload()
   expect(await escuro()).toBe(true)
   await page.getByRole("radio", { name: "Aparelho" }).click()
+})
+
+test("conta dividida: cada um vê e paga só a sua parte, no próprio login", async ({ page }) => {
+  await entrar(page) // Fernando
+  await page.goto("/nova?mes=2027-06")
+  await page.getByLabel("Valor", { exact: true }).fill("400000")
+  await page.getByLabel("Descrição").fill("Robô elétrico")
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-06/)
+  const dele = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(dele).toContainText(new RegExp(nbsp("R\\$ 2.000,00")))
+  await expect(dele).toContainText(new RegExp(nbsp("parte de R\\$ 4.000,00")))
+  await expect(dele).toContainText("Toque para marcar como paga")
+  // A parte da Fernanda aparece só para ver: sem botão de pagar.
+  await page.getByRole("radio", { name: /Fernanda/ }).click()
+  const dela = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(dela).toContainText("só Fernanda paga")
+  await expect(dela).not.toContainText("Toque para marcar como paga")
+
+  // A Fernanda entra no celular dela e paga a parte dela.
+  await entrar(page, "fernanda")
+  await page.goto("/contas?mes=2027-06")
+  const minha = page.getByRole("button", { name: /^Robô elétrico\b/ })
+  await expect(minha).toContainText(new RegExp(nbsp("R\\$ 2.000,00")))
+  await minha.click()
+  await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
+  await expect(page.getByRole("button", { name: /^Robô elétrico\b/ })).toContainText("Pago")
 })

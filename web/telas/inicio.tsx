@@ -22,7 +22,7 @@ export function Inicio() {
   const { mes, resumo, erro, irPara, recarregar } = useMes()
   const eu = sessaoAtual()?.pessoa ?? "fernando"
   const t = resumo?.totais
-  const vence = (resumo?.contas ?? []).filter((c) => c.status !== "pago" && c.vencimentoDia).sort((a, b) => a.vencimentoDia! - b.vencimentoDia!)
+  const vence = (resumo?.contas ?? []).filter((c) => c.pagador === eu && c.status !== "pago" && c.vencimentoDia).sort((a, b) => a.vencimentoDia! - b.vencimentoDia!)
   const mesNome = nomeDoMes(mes)
 
   return (
@@ -110,7 +110,7 @@ export function Inicio() {
                 </Card>
               )}
 
-              <ListGroup title="Vence logo" footer={vence.length ? undefined : "Nada com vencimento marcado neste mês."} className="[&_ul]:shadow-wc">
+              <ListGroup title="Vence logo" footer={vence.length ? undefined : "Nada seu com vencimento marcado neste mês."} className="[&_ul]:shadow-wc">
                 {vence.map((c) => (
                   <ListRow
                     key={c.id}
