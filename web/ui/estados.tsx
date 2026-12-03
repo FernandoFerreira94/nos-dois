@@ -17,7 +17,7 @@ export function ErroCarregar({ erro, onTentar }: { erro: ErroApi; onTentar: () =
     <Card variant="flat" role="alert" className="items-start gap-3 rounded-[28px] p-5">
       <p className="font-semibold">{semRede ? "Sem conexão" : "Não deu para carregar"}</p>
       <p className="text-sm text-muted-foreground">{erro.mensagem}</p>
-      <Button variant="soft" shape="pill" onClick={onTentar}>
+      <Button type="button" variant="soft" shape="pill" onClick={onTentar}>
         <RotateCwIcon aria-hidden /> Tentar de novo
       </Button>
     </Card>

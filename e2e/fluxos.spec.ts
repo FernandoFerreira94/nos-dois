@@ -173,3 +173,16 @@ test("conta dividida: cada um vê e paga só a sua parte, no próprio login", as
   await page.getByRole("button", { name: /Confirmar pagamento/ }).click()
   await expect(page.getByRole("button", { name: /^Robô elétrico\b/ })).toContainText("Pago")
 })
+
+test("trocar o mês depois de digitar a descrição não sai da tela", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2027-08")
+  await page.getByLabel("Valor", { exact: true }).fill("1500")
+  await page.getByLabel("Descrição").fill("Farmácia")
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await page.getByRole("button", { name: "Mês anterior" }).click()
+  await page.getByRole("button", { name: "Próximo mês" }).click()
+  await expect(page).toHaveURL(/\/nova/)
+  await expect(page.getByText(/Setembro/)).toBeVisible()
+  await expect(page.getByLabel("Descrição")).toHaveValue("Farmácia")
+})

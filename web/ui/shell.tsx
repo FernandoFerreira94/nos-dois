@@ -70,13 +70,13 @@ export const nomeMes = (mes: string) => titulo(nomeDoMes(mes))
 export function MonthSwitcher({ mes, onChange, className }: { mes: string; onChange: (m: string) => void; className?: string }) {
   return (
     <div className={cn("flex items-center justify-between gap-2", className)}>
-      <Button variant="ghost" size="icon" shape="pill" aria-label="Mês anterior" onClick={() => onChange(mesAnterior(mes))}>
+      <Button type="button" variant="ghost" size="icon" shape="pill" aria-label="Mês anterior" onClick={() => onChange(mesAnterior(mes))}>
         <ChevronLeftIcon />
       </Button>
       <p aria-live="polite" className="text-base font-semibold">
         {nomeMes(mes)} <span className="font-normal text-muted-foreground">{mes.slice(0, 4)}</span>
       </p>
-      <Button variant="ghost" size="icon" shape="pill" aria-label="Próximo mês" onClick={() => onChange(mesSeguinte(mes))}>
+      <Button type="button" variant="ghost" size="icon" shape="pill" aria-label="Próximo mês" onClick={() => onChange(mesSeguinte(mes))}>
         <ChevronRightIcon />
       </Button>
     </div>
