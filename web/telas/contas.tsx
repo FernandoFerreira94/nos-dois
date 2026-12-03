@@ -214,7 +214,10 @@ export function Contas() {
                   {filtro === "particular" ? (
                     <>
                       <p className="font-semibold">Nenhuma conta particular neste mês</p>
-                      <p className="text-sm text-muted-foreground">Na nova conta, ligue "Conta particular": só você vê e ela fica fora das contas do casal.</p>
+                      <p className="text-sm text-muted-foreground">Só você vê e elas ficam fora das contas do casal.</p>
+                      <Button asChild shape="pill" className="mt-3">
+                        <Link to={`/nova?mes=${mes}&particular=1`}><PlusIcon aria-hidden /> Adicionar particular</Link>
+                      </Button>
                     </>
                   ) : (
                     <>
@@ -231,7 +234,7 @@ export function Contas() {
       <PagarSheet conta={aPagar} totalDaConta={aPagar ? totalDaConta(aPagar) : undefined} open={aberto} onOpenChange={setAberto} parceiroComAvisos={!!resumo?.parceiroComAvisos} onPago={recarregar} />
       <CapsuleToastHost />
       <NotificationBannerHost />
-      <AppTabBar ativa="contas" mes={mes} />
+      <AppTabBar ativa="contas" mes={mes} particular={filtro === "particular"} />
     </Screen>
   )
 }

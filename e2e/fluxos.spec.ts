@@ -40,8 +40,9 @@ test("nova conta aparece em Contas como Pendente", async ({ page }) => {
   await page.goto("/nova?mes=2026-12")
   await page.getByLabel("Valor", { exact: true }).fill("5000")
   await page.getByLabel("Descrição").fill("Mercado")
-  await page.getByRole("switch", { name: "Dividir conta" }).click() // sem dividir: a conta é toda de quem paga
-  await page.getByRole("radio", { name: /Fernando/ }).first().click()
+  // Padrão: sem dividir e quem paga é quem está logado.
+  await expect(page.getByRole("switch", { name: "Dividir com Fernanda" })).not.toBeChecked()
+  await expect(page.getByRole("radio", { name: /Fernando/ }).first()).toBeChecked()
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2026-12/)
   const linha = page.getByRole("button", { name: /^Mercado\b/ })
@@ -105,6 +106,7 @@ test("conta parcelada: o total vira parcelas e a conta dividida mostra a parte d
   await page.getByLabel("Descrição").fill("Lava-louças")
   await page.getByRole("button", { name: /Repetir/ }).click()
   await page.getByRole("radio", { name: /Parcelada/ }).click()
+  await page.getByRole("switch", { name: "Dividir com Fernanda" }).click()
   await expect(page.getByText(new RegExp(nbsp("10x de R\\$ 400,00")))).toBeVisible()
   await page.screenshot({ path: ".screens/nova-parcelada.png", fullPage: true })
   await page.getByRole("button", { name: "Salvar conta" }).click()
@@ -152,6 +154,8 @@ test("conta dividida: cada um vê e paga só a sua parte, no próprio login", as
   await page.goto("/nova?mes=2027-06")
   await page.getByLabel("Valor", { exact: true }).fill("400000")
   await page.getByLabel("Descrição").fill("Robô elétrico")
+  await page.getByRole("switch", { name: "Dividir com Fernanda" }).click()
+  await expect(page.getByText("Quem paga", { exact: true })).toHaveCount(0) // dividida: cada um paga a sua parte
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2027-06/)
   const dele = page.getByRole("button", { name: /^Robô elétrico\b/ })
@@ -179,7 +183,6 @@ test("conta apontada para a Fernanda: os dois veem quem criou e só ela paga", a
   await page.goto("/nova?mes=2027-07")
   await page.getByLabel("Valor", { exact: true }).fill("15000")
   await page.getByLabel("Descrição").fill("Farmácia")
-  await page.getByRole("switch", { name: "Dividir conta" }).click()
   await page.getByRole("radio", { name: /Fernanda/ }).first().click()
   await expect(page.getByText("Vai para a lista de Fernanda, com o seu nome.")).toBeVisible()
   await page.screenshot({ path: ".screens/nova-apontada.png", fullPage: true })
@@ -219,11 +222,16 @@ test("trocar o mês depois de digitar a descrição não sai da tela", async ({ 
 
 test("conta particular: só eu vejo, numa aba separada das contas do casal", async ({ page }) => {
   await entrar(page) // Fernando
-  await page.goto("/nova?mes=2027-09")
+  // A aba Particular já diz que a conta é particular: o "+" abre a Nova conta assim, sem chave.
+  await page.goto("/contas?mes=2027-09")
+  await page.getByRole("radio", { name: /Particular/ }).click()
+  await page.getByRole("link", { name: "Nova conta" }).click()
+  await expect(page).toHaveURL(/particular=1/)
   await page.getByLabel("Valor", { exact: true }).fill("9900")
   await page.getByLabel("Descrição").fill("Academia")
-  await page.getByRole("switch", { name: "Conta particular" }).click()
-  await expect(page.getByRole("switch", { name: "Dividir conta" })).toHaveCount(0)
+  await expect(page.getByText("Conta particular.")).toBeVisible()
+  await expect(page.getByRole("switch", { name: /Dividir|particular/i })).toHaveCount(0)
+  await expect(page.getByText("Quem paga", { exact: true })).toHaveCount(0)
   await page.screenshot({ path: ".screens/nova-particular.png", fullPage: true })
   await page.getByRole("button", { name: "Salvar conta" }).click()
   await expect(page).toHaveURL(/\/contas\?mes=2027-09/)

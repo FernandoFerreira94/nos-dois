@@ -1,5 +1,5 @@
 import * as React from "react"
-import { HistoryIcon, XIcon } from "lucide-react"
+import { HistoryIcon, LockIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
@@ -43,8 +43,10 @@ export function NovaConta() {
   const [repetir, setRepetir] = React.useState<Repeticao["tipo"]>("avulsa")
   const [parcela, setParcela] = React.useState(1)
   const [parcelas, setParcelas] = React.useState(10)
-  const [dividirSel, setDividir] = React.useState(true)
-  const [particular, setParticular] = React.useState(false)
+  // Dividir é opt-in: por padrão a conta é toda de quem paga (eu).
+  const [dividirSel, setDividir] = React.useState(false)
+  // Particular vem da aba de onde a conta foi criada (Contas → Particular), não de uma chave aqui.
+  const [particular, setParticular] = React.useState(params.get("particular") === "1")
   const [tipoDivisao, setTipoDivisao] = React.useState<TipoDivisao>("50_50")
   const [valorEhTotal, setValorEhTotal] = React.useState(true)
   const [jaPaga, setJaPaga] = React.useState(false)
@@ -118,10 +120,7 @@ export function NovaConta() {
   // O que eu posso marcar como pago agora: só a minha parte (cada um paga no próprio login).
   const meuValor = dividir && dividirEditavel ? (eu === "fernando" ? partes.fernando : partes.fernanda) : pagadorFinal === eu ? v : 0
 
-  // Particular: conta nova, ou conta minha que não é parte de uma dividida.
-  const podeParticular = !editarId || (!travada && !dividirEditavel && quem === eu)
-
-  const sugestoes = editarId ? [] : sugestoesDeContas(recentes.todas, eu, recentes.doMes, modelo && descricao === modelo ? "" : descricao).slice(0, 6)
+  const sugestoes = editarId ? [] : sugestoesDeContas(recentes.todas, eu, recentes.doMes, modelo && descricao === modelo ? "" : descricao).filter((s) => s.particular === particular).slice(0, 6)
 
   function usar(s: Sugestao) {
     setModelo(s.descricao)
@@ -130,7 +129,6 @@ export function NovaConta() {
     setValorEhTotal(true)
     setOrigem(s.origemId ?? "")
     setVencimento(s.vencimentoDia ? String(s.vencimentoDia) : "")
-    setParticular(s.particular)
     setRepetir("avulsa")
     const d = s.divisao
     setDividir(d.tipo !== "nenhuma")
@@ -236,20 +234,53 @@ export function NovaConta() {
           )}
         </Field>
 
-        {podeParticular && (
-          <ListGroup className="[&_ul]:shadow-wc" footer={particular ? `Só você vê e paga. ${parceiro} não vê e ela fica fora das contas do casal.` : undefined}>
-            <ListRow title={<label htmlFor="particular">Conta particular</label>} accessory={<Switch id="particular" size="lg" icons checked={particular} onCheckedChange={setParticular} />} />
-          </ListGroup>
+        {particular ? (
+          <p className="flex items-start gap-2 rounded-2xl bg-muted p-3 text-sm text-muted-foreground">
+            <LockIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span><strong className="font-semibold text-foreground">Conta particular.</strong> Só você vê e paga. {parceiro} não vê e ela fica fora das contas do casal.</span>
+          </p>
+        ) : !travada && (
+          <div className="grid gap-3">
+            {!dividir && <Field>
+              <FieldLabel id="quem-label">Quem paga</FieldLabel>
+              <ToggleGroup type="single" variant="outline" spacing={2} value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
+                <ToggleGroupItem value={eu} className={ESCOLHA}><PersonDot pessoa={eu} /> {PESSOAS[eu].nome}</ToggleGroupItem>
+                <ToggleGroupItem value={outra(eu)} className={ESCOLHA}><PersonDot pessoa={outra(eu)} /> {parceiro}</ToggleGroupItem>
+              </ToggleGroup>
+              {quem !== eu && <FieldDescription>Vai para a lista de {parceiro}, com o seu nome.</FieldDescription>}
+            </Field>}
+            {dividirEditavel && !particular && <ListGroup className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : `Fica toda com ${quem === eu ? "você" : parceiro}.`)}>
+              <ListRow title={<label htmlFor="dividir">Dividir com {parceiro}</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />
+              {dividir && (
+                <li className="grid gap-4 px-4 py-4">
+                  <ToggleGroup type="single" variant="segmented" value={tipoDivisao} onValueChange={(x) => x && setTipoDivisao(x as TipoDivisao)} aria-label="Como dividir" className="w-full">
+                    <ToggleGroupItem value="50_50" className="flex-1">50/50</ToggleGroupItem>
+                    <ToggleGroupItem value="percentual" className="flex-1">Proporcional</ToggleGroupItem>
+                    <ToggleGroupItem value="valor" className="flex-1">Valor</ToggleGroupItem>
+                  </ToggleGroup>
+                  {tipoDivisao === "percentual" && (
+                    <Slider aria-label="Parte do Fernando em %" value={[pct]} onValueChange={([x]) => setPct(x)} min={0} max={100} step={5} showValue formatValue={(x) => `Fernando ${x}%`} />
+                  )}
+                  {tipoDivisao === "valor" && (
+                    <Field>
+                      <FieldLabel htmlFor="parte-f">Parte do Fernando</FieldLabel>
+                      <InputCurrency id="parte-f" value={parteFernando} onValueChange={setParteFernando} max={v} className="h-(--wc-mobile-control-md) rounded-2xl" />
+                    </Field>
+                  )}
+                  {v > 0 && <SegmentedBar
+                    label="Parte de cada um"
+                    segments={[
+                      { label: "Fernando", value: partes.fernando, color: 1 },
+                      { label: "Fernanda", value: partes.fernanda, color: 2 },
+                    ]}
+                    valueFormatter={(x) => brl(x)}
+                    showValue
+                  />}
+                </li>
+              )}
+            </ListGroup>}
+          </div>
         )}
-
-        {!dividir && !travada && !particular && <Field>
-          <FieldLabel id="quem-label">Quem paga</FieldLabel>
-          <ToggleGroup type="single" variant="outline" spacing={2} value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
-            <ToggleGroupItem value="fernando" className={ESCOLHA}><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
-            <ToggleGroupItem value="fernanda" className={ESCOLHA}><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
-          </ToggleGroup>
-          {quem !== eu && <FieldDescription>Vai para a lista de {parceiro}, com o seu nome.</FieldDescription>}
-        </Field>}
 
         <ListGroup title="Detalhes" className="[&_ul]:shadow-wc">
           <SelectList
@@ -295,37 +326,6 @@ export function NovaConta() {
             </>
           )}
         </ListGroup>
-
-        {dividirEditavel && !particular && <ListGroup title="Dividir" className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : "Fica toda com quem paga.")}>
-          <ListRow title={<label htmlFor="dividir">Dividir conta</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />
-          {dividir && (
-            <li className="grid gap-4 px-4 py-4">
-              <ToggleGroup type="single" variant="segmented" value={tipoDivisao} onValueChange={(x) => x && setTipoDivisao(x as TipoDivisao)} aria-label="Como dividir" className="w-full">
-                <ToggleGroupItem value="50_50" className="flex-1">50/50</ToggleGroupItem>
-                <ToggleGroupItem value="percentual" className="flex-1">Proporcional</ToggleGroupItem>
-                <ToggleGroupItem value="valor" className="flex-1">Valor</ToggleGroupItem>
-              </ToggleGroup>
-              {tipoDivisao === "percentual" && (
-                <Slider aria-label="Parte do Fernando em %" value={[pct]} onValueChange={([x]) => setPct(x)} min={0} max={100} step={5} showValue formatValue={(x) => `Fernando ${x}%`} />
-              )}
-              {tipoDivisao === "valor" && (
-                <Field>
-                  <FieldLabel htmlFor="parte-f">Parte do Fernando</FieldLabel>
-                  <InputCurrency id="parte-f" value={parteFernando} onValueChange={setParteFernando} max={v} className="h-(--wc-mobile-control-md) rounded-2xl" />
-                </Field>
-              )}
-              {v > 0 && <SegmentedBar
-                label="Parte de cada um"
-                segments={[
-                  { label: "Fernando", value: partes.fernando, color: 1 },
-                  { label: "Fernanda", value: partes.fernanda, color: 2 },
-                ]}
-                valueFormatter={(x) => brl(x)}
-                showValue
-              />}
-            </li>
-          )}
-        </ListGroup>}
 
         {!editarId && (
           <ListGroup
