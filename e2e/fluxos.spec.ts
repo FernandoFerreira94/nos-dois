@@ -67,7 +67,7 @@ test("fechar dezembro leva fixas e parcelas para janeiro", async ({ page }) => {
   await page.getByRole("button", { name: "Fechar mês" }).click()
   await expect(page.getByText("Dezembro fechado").first()).toBeVisible()
   await page.goto("/contas?mes=2027-01")
-  await expect(page.getByRole("button", { name: /^Empréstimo\b/ })).toContainText("parcela 4/10")
+  await expect(page.getByRole("button", { name: /^Empréstimo\b/ })).toContainText("parcela 4 de 10")
 })
 
 test("código trocado num aparelho configurado volta para Quem é você", async ({ page }) => {
@@ -93,3 +93,50 @@ for (const modo of ["dark", "light"] as const) {
     })
   }
 }
+
+test("conta parcelada: o total vira parcelas e a conta dividida mostra a parte de cada um", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2026-12")
+  // Escolhe o mês pelo próprio formulário: dezembro → março.
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Próximo mês" }).click()
+  await page.getByLabel("Valor", { exact: true }).fill("400000")
+  await page.getByLabel("Descrição").fill("Lava-louças")
+  await page.getByRole("button", { name: /Repetir/ }).click()
+  await page.getByRole("radio", { name: /Parcelada/ }).click()
+  await expect(page.getByText(new RegExp(nbsp("10x de R\\$ 400,00")))).toBeVisible()
+  await page.screenshot({ path: ".screens/nova-parcelada.png", fullPage: true })
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-03/)
+  const linha = page.getByRole("button", { name: /^Lava-louças\b/ })
+  await expect(linha).toContainText(new RegExp(nbsp("R\\$ 400,00")))
+  await expect(linha).toContainText("parcela 1 de 10")
+  await expect(linha).toContainText(new RegExp(nbsp("Fernando R\\$ 200,00")))
+  await expect(linha).toContainText(new RegExp(nbsp("Fernanda R\\$ 200,00")))
+})
+
+test("nova conta já marcada como paga", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2027-04")
+  await page.getByLabel("Valor", { exact: true }).fill("1000")
+  await page.getByLabel("Descrição").fill("Padaria")
+  await page.getByRole("switch", { name: "Já está paga" }).click()
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  await expect(page).toHaveURL(/\/contas\?mes=2027-04/)
+  await expect(page.getByRole("button", { name: /^Padaria\b/ })).toContainText("Pago")
+})
+
+test("tema: trocar para claro e escuro em Ajustes e lembrar depois de recarregar", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/ajustes")
+  const escuro = () => page.evaluate(() => document.documentElement.classList.contains("dark"))
+  await page.getByRole("radio", { name: "Claro" }).click()
+  expect(await escuro()).toBe(false)
+  await page.reload()
+  expect(await escuro()).toBe(false)
+  await expect(page.getByRole("radio", { name: "Claro" })).toBeChecked()
+  await page.getByRole("radio", { name: "Escuro" }).click()
+  expect(await escuro()).toBe(true)
+  await page.reload()
+  expect(await escuro()).toBe(true)
+  await page.getByRole("radio", { name: "Aparelho" }).click()
+})

@@ -14,6 +14,7 @@ import { outra, PESSOAS, type ContaComStatus } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { sessaoAtual } from "../lib/sessao.ts"
 import { recarregarCatalogo, useCatalogo } from "../lib/use-catalogo.ts"
+import { PartesDaConta } from "../ui/partes.tsx"
 
 const ICONES: Record<string, React.ReactNode> = {
   Mercado: <ShoppingCartIcon />,
@@ -109,6 +110,17 @@ export function PagarSheet({
           </DrawerDescription>
         </DrawerHeader>
         <DrawerBody className="grid gap-6">
+          {(conta.repeticao.tipo === "parcelada" || conta.divisao.tipo !== "nenhuma") && conta.valorCentavos != null && (
+            <div className="grid gap-1.5 rounded-2xl bg-muted p-3 text-sm">
+              {conta.repeticao.tipo === "parcelada" && (
+                <p>
+                  Parcela {conta.repeticao.atual} de {conta.repeticao.total}: <strong className="tabular-nums">{brl(conta.valorCentavos)}</strong>
+                  <span className="text-muted-foreground"> · compra de {brl(conta.valorCentavos * conta.repeticao.total)}</span>
+                </p>
+              )}
+              <PartesDaConta conta={conta} />
+            </div>
+          )}
           <Field data-invalid={erro ? true : undefined}>
             <FieldLabel htmlFor="valor-pago">Valor pago</FieldLabel>
             <InputCurrency

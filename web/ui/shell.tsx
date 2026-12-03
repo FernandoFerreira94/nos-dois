@@ -10,6 +10,9 @@ import { mesAnterior, mesSeguinte, nomeDoMes } from "../../shared/dinheiro.ts"
 import { PESSOAS, type ContaComStatus, type Pessoa } from "../../shared/tipos.ts"
 import { navegar } from "../lib/navegacao.ts"
 
+/** Item de grupo de escolha (outline) com borda laranja da marca quando selecionado: visível no escuro. */
+export const ESCOLHA = "h-(--wc-mobile-control-md) flex-1 rounded-2xl border-2 data-[state=on]:border-brand"
+
 export const COR: Record<Pessoa, string> = { fernando: "var(--chart-1)", fernanda: "var(--chart-2)" }
 
 /** Link interno: navega pela History API (push lateral) e mantém o comportamento de link (abrir em nova aba etc.). */

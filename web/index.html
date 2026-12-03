@@ -12,15 +12,14 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Nós Dois</title>
     <script>
-      // Abre no escuro; segue o claro só quando o sistema pede claro.
+      // Evita o clarão ao abrir: aplica a escolha guardada (claro/escuro) ou, em "sistema",
+      // abre no escuro e só vai ao claro se o aparelho pedir claro. O resto fica em lib/tema.ts.
       ;(function () {
-        var m = window.matchMedia("(prefers-color-scheme: light)")
-        function aplicar() {
-          document.documentElement.classList.toggle("dark", !m.matches)
-          document.documentElement.style.colorScheme = m.matches ? "light" : "dark"
-        }
-        aplicar()
-        m.addEventListener("change", aplicar)
+        var p = "sistema"
+        try { p = localStorage.getItem("nd-tema") || "sistema" } catch (e) {}
+        var claro = p === "claro" || (p !== "escuro" && window.matchMedia("(prefers-color-scheme: light)").matches)
+        document.documentElement.classList.toggle("dark", !claro)
+        document.documentElement.style.colorScheme = claro ? "light" : "dark"
       })()
     </script>
   </head>

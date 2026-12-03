@@ -20,15 +20,8 @@ import { useCatalogo } from "../lib/use-catalogo.ts"
 import { useMes } from "../lib/use-mes.ts"
 import { EsqueletoCartoes, ErroCarregar } from "../ui/estados.tsx"
 import { AppTabBar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from "../ui/shell.tsx"
+import { PartesDaConta } from "../ui/partes.tsx"
 import { PagarSheet } from "./pagar-sheet.tsx"
-
-function descricaoDivisao(c: ContaComStatus) {
-  const d = c.divisao
-  if (d.tipo === "50_50") return "50/50"
-  if (d.tipo === "percentual") return `Fernando ${d.fernandoPct}%`
-  if (d.tipo === "valor") return "dividida por valor"
-  return null
-}
 
 function ContaRow({ conta, origem, fechado, onPagar, onEditar, onExcluir }: {
   conta: ContaComStatus; origem?: string; fechado: boolean; onPagar: () => void; onEditar: () => void; onExcluir: () => void
@@ -37,8 +30,7 @@ function ContaRow({ conta, origem, fechado, onPagar, onEditar, onExcluir }: {
   const sub = [
     origem && origem !== conta.descricao ? origem : null,
     conta.vencimentoDia ? `vence dia ${conta.vencimentoDia}` : null,
-    r.tipo === "parcelada" ? `parcela ${r.atual}/${r.total}` : r.tipo === "fixa" ? "fixa" : null,
-    descricaoDivisao(conta),
+    r.tipo === "parcelada" ? `parcela ${r.atual} de ${r.total}` : r.tipo === "fixa" ? "fixa" : null,
   ].filter(Boolean).join(" · ")
   const aberta = conta.status !== "pago" && !fechado
   return (
@@ -59,6 +51,7 @@ function ContaRow({ conta, origem, fechado, onPagar, onEditar, onExcluir }: {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{conta.descricao}</span>
               {sub && <span className="truncate text-(length:--wc-mobile-text-subhead) text-muted-foreground">{sub}</span>}
+              <PartesDaConta conta={conta} className="text-(length:--wc-mobile-text-subhead) text-muted-foreground" />
             </span>
             <span className="grid shrink-0 justify-items-end gap-1">
               <span className={cn("font-semibold tabular-nums", conta.valorCentavos == null && "font-normal text-muted-foreground")}>

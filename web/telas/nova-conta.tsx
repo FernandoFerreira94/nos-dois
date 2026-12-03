@@ -15,13 +15,13 @@ import { SelectList } from "@/components/ui/select-list"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { brl, dividir as dividirValor, mesDe } from "../../shared/dinheiro.ts"
-import type { Conta, Divisao, NovaConta as Nova, Pessoa, Repeticao } from "../../shared/tipos.ts"
+import { brl, dividir as dividirValor, diaDe, mesDe, valorDaParcela } from "../../shared/dinheiro.ts"
+import { outra, PESSOAS, type Conta, type Divisao, type NovaConta as Nova, type Pessoa, type Repeticao } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar, useLocal } from "../lib/navegacao.ts"
 import { sessaoAtual } from "../lib/sessao.ts"
 import { recarregarCatalogo, useCatalogo } from "../lib/use-catalogo.ts"
-import { Link, PersonDot, Screen } from "../ui/shell.tsx"
+import { ESCOLHA, Link, MonthSwitcher, PersonDot, Screen } from "../ui/shell.tsx"
 
 type TipoDivisao = "50_50" | "percentual" | "valor"
 const NOVA_ORIGEM = "__nova__"
@@ -44,6 +44,9 @@ export function NovaConta() {
   const [parcelas, setParcelas] = React.useState(10)
   const [dividir, setDividir] = React.useState(true)
   const [tipoDivisao, setTipoDivisao] = React.useState<TipoDivisao>("50_50")
+  const [valorEhTotal, setValorEhTotal] = React.useState(true)
+  const [jaPaga, setJaPaga] = React.useState(false)
+  const [pagoEm, setPagoEm] = React.useState(diaDe(new Date()))
   const [pct, setPct] = React.useState(50)
   const [parteFernando, setParteFernando] = React.useState<number | null>(null)
   const [erro, setErro] = React.useState<{ campo?: string; mensagem: string } | null>(null)
@@ -57,6 +60,7 @@ export function NovaConta() {
       if (!c) return
       setMes(c.mes)
       setValor(c.valorCentavos)
+      setValorEhTotal(false) // o que está salvo é o valor de cada parcela
       setDescricao(c.descricao)
       setQuem(c.pagador)
       setOrigem(c.origemId ?? "")
@@ -77,7 +81,11 @@ export function NovaConta() {
     : tipoDivisao === "percentual" ? { tipo: "percentual", fernandoPct: pct }
     : tipoDivisao === "valor" ? { tipo: "valor", fernandoCentavos: parteFernando ?? 0 }
     : { tipo: "50_50" }
-  const v = valor ?? 0
+  const parcelada = repetir === "parcelada"
+  // Parcelada: por padrão o valor digitado é o total da compra e o app divide pelas parcelas.
+  const valorMes = valor && parcelada && valorEhTotal ? valorDaParcela(valor, parcelas) : valor
+  const v = valorMes ?? 0
+  const eu = sessaoAtual()?.pessoa ?? "fernando"
   let partes = { fernando: 0, fernanda: 0 }
   try {
     partes = dividirValor(v, divisao, quem)
@@ -98,9 +106,18 @@ export function NovaConta() {
         void recarregarCatalogo()
       }
       const repeticao: Repeticao = repetir === "parcelada" ? { tipo: "parcelada", atual: parcela, total: parcelas } : { tipo: repetir }
-      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valor, pagador: quem, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
-      await api(editarId ? `/api/contas/${editarId}` : "/api/contas", { method: editarId ? "PATCH" : "POST", json: corpo })
-      capsule.success(editarId ? "Conta atualizada" : "Conta salva")
+      const corpo: Nova = { mes, descricao: descricao.trim(), valorCentavos: valorMes, pagador: quem, origemId, vencimentoDia: vencimento ? Number(vencimento) : null, repeticao, divisao }
+      const salva = await api<{ id: string }>(editarId ? `/api/contas/${editarId}` : "/api/contas", { method: editarId ? "PATCH" : "POST", json: corpo })
+      if (!editarId && jaPaga && v > 0) {
+        try {
+          await api(`/api/contas/${salva.id}/pagamentos`, { method: "POST", json: { valorCentavos: v, pagoEm, categoriaId: null, comprovanteId: null } })
+          capsule.success("Conta salva e marcada como paga")
+        } catch {
+          capsule.error("Conta salva, mas o pagamento não foi registrado", { description: "Abra a conta e toque em Pagar." })
+        }
+      } else {
+        capsule.success(editarId ? "Conta atualizada" : "Conta salva")
+      }
       navegar(`/contas?mes=${mes}`, { substituir: true })
     } catch (x) {
       const e = x as ErroApi
@@ -131,6 +148,20 @@ export function NovaConta() {
           </div>
           {erroDe("valorCentavos") && <FieldError>{erroDe("valorCentavos")}</FieldError>}
           {!valor && <p className="text-sm text-muted-foreground">Sem valor ainda? Deixe zerado e informe ao pagar.</p>}
+          {parcelada && (
+            <div className="grid w-full justify-items-center gap-2 pt-2">
+              <ToggleGroup type="single" variant="outline" spacing={2} value={valorEhTotal ? "total" : "parcela"} onValueChange={(x) => x && setValorEhTotal(x === "total")} aria-label="O valor digitado é" className="w-full">
+                <ToggleGroupItem value="total" className={ESCOLHA}>Total da compra</ToggleGroupItem>
+                <ToggleGroupItem value="parcela" className={ESCOLHA}>Valor da parcela</ToggleGroupItem>
+              </ToggleGroup>
+              {v > 0 && (
+                <p aria-live="polite" className="text-sm text-muted-foreground">
+                  {parcelas}x de <strong className="text-foreground tabular-nums">{brl(v)}</strong>
+                  {!valorEhTotal && ` · compra de ${brl(v * parcelas)}`}
+                </p>
+              )}
+            </div>
+          )}
         </Field>
 
         <Field data-invalid={erroDe("descricao") ? true : undefined}>
@@ -141,9 +172,9 @@ export function NovaConta() {
 
         <Field>
           <FieldLabel id="quem-label">Quem paga</FieldLabel>
-          <ToggleGroup type="single" variant="segmented" value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
-            <ToggleGroupItem value="fernando" className="flex-1"><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
-            <ToggleGroupItem value="fernanda" className="flex-1"><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
+          <ToggleGroup type="single" variant="outline" spacing={2} value={quem} onValueChange={(x) => x && setQuem(x as Pessoa)} aria-labelledby="quem-label" className="w-full">
+            <ToggleGroupItem value="fernando" className={ESCOLHA}><PersonDot pessoa="fernando" /> Fernando</ToggleGroupItem>
+            <ToggleGroupItem value="fernanda" className={ESCOLHA}><PersonDot pessoa="fernanda" /> Fernanda</ToggleGroupItem>
           </ToggleGroup>
         </Field>
 
@@ -161,8 +192,9 @@ export function NovaConta() {
               <Input aria-label="Nome da nova origem" autoFocus value={novaOrigem} onChange={(e) => setNovaOrigem(e.target.value)} maxLength={40} placeholder="Ex.: Inter" className="h-(--wc-mobile-control-md) rounded-2xl" />
             </li>
           )}
+          <ListRow title="Mês" accessory={<MonthSwitcher mes={mes} onChange={setMes} className="gap-0" />} />
           <ListRow
-            title={<label htmlFor="venc">Vencimento</label>}
+            title={<label htmlFor="venc">Vence no dia</label>}
             accessory={
               <NativeSelect id="venc" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className="w-32">
                 <NativeSelectOption value="">Sem dia</NativeSelectOption>
@@ -221,6 +253,22 @@ export function NovaConta() {
             </li>
           )}
         </ListGroup>
+
+        {!editarId && (
+          <ListGroup
+            title="Pagamento"
+            className="[&_ul]:shadow-wc"
+            footer={v > 0 ? (jaPaga ? `Registra o pagamento de ${brl(v)} e avisa ${PESSOAS[outra(eu)].nome} quando os avisos estiverem ligados.` : "Já pagou? Marque aqui e a conta já nasce como paga.") : "Informe o valor para poder marcar como paga."}
+          >
+            <ListRow title={<label htmlFor="ja-paga">Já está paga</label>} accessory={<Switch id="ja-paga" size="lg" icons checked={jaPaga && v > 0} onCheckedChange={setJaPaga} disabled={v <= 0} />} />
+            {jaPaga && v > 0 && (
+              <ListRow
+                title={<label htmlFor="pago-em">Pago em</label>}
+                accessory={<Input id="pago-em" type="date" value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} className="h-(--wc-mobile-control-md) w-44 rounded-2xl" />}
+              />
+            )}
+          </ListGroup>
+        )}
 
         {erro && !["valorCentavos", "descricao", "divisao"].includes(erro.campo ?? "") && (
           <p role="alert" className="text-sm text-destructive">{erro.mensagem}</p>

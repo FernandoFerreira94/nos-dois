@@ -102,6 +102,11 @@ export function diaDe(data: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(data)
 }
 
+/** Valor de cada parcela quando se informa o total da compra (arredonda ao centavo). */
+export function valorDaParcela(totalCentavos: number, parcelas: number): number {
+  return parcelas > 1 ? Math.round(totalCentavos / parcelas) : totalCentavos
+}
+
 const fmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
 export const brl = (centavos: number) => fmt.format(centavos / 100)
 

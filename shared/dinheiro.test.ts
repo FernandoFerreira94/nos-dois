@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { dividir, statusConta, totaisDoMes, acertoDoMes, acertoPendente, mesSeguinte, mesAnterior, mesDe, brl } from "./dinheiro.ts"
+import { dividir, statusConta, totaisDoMes, acertoDoMes, acertoPendente, mesSeguinte, mesAnterior, mesDe, brl, valorDaParcela } from "./dinheiro.ts"
 import { DEZEMBRO, JANEIRO } from "./fixtures.ts"
 import type { Conta } from "./tipos.ts"
 
@@ -70,4 +70,14 @@ describe("acertoPendente (revisão I4)", () => {
   it("acertou a mais → inverte", () =>
     expect(acertoPendente({ ...devido, valorCentavos: 5000 }, [{ de: "fernando", para: "fernanda", valorCentavos: 5662 }])).toEqual({ de: "fernanda", para: "fernando", valorCentavos: 662 }))
   it("sem nada devido e sem acerto → null", () => expect(acertoPendente(null, [])).toBeNull())
+})
+
+describe("valorDaParcela", () => {
+  it("R$ 4.000 em 10x → R$ 400 por parcela", () => expect(valorDaParcela(400000, 10)).toBe(40000))
+  it("arredonda ao centavo", () => expect(valorDaParcela(400000, 3)).toBe(133333))
+  it("1 parcela é o total; sem parcelas ou sem total não quebra", () => {
+    expect(valorDaParcela(5000, 1)).toBe(5000)
+    expect(valorDaParcela(5000, 0)).toBe(5000)
+    expect(valorDaParcela(0, 10)).toBe(0)
+  })
 })

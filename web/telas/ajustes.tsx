@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BellRingIcon, KeyRoundIcon, LogOutIcon, SendIcon } from "lucide-react"
+import { BellRingIcon, KeyRoundIcon, LogOutIcon, MoonIcon, SendIcon, SmartphoneIcon, SunIcon } from "lucide-react"
 
 import { ActionSheet, ActionSheetAction, ActionSheetContent } from "@/components/ui/action-sheet"
 import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
@@ -9,12 +9,14 @@ import { InstallButton, InstallSteps } from "@/components/ui/install-prompt"
 import { ListGroup, ListRow } from "@/components/ui/list-group"
 import { NavigationBar } from "@/components/ui/navigation-bar"
 import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { outra, PESSOAS } from "../../shared/tipos.ts"
 import { api, ErroApi } from "../lib/api.ts"
 import { navegar } from "../lib/navegacao.ts"
 import { ativarAvisos, desativarAvisos, estadoAvisos, sincronizarAvisos, type EstadoAvisos } from "../lib/push.ts"
 import { sair, salvarSessao, sessaoAtual } from "../lib/sessao.ts"
-import { AppTabBar, PersonAvatar, Screen } from "../ui/shell.tsx"
+import { escolherTema, lerPreferencia, type PreferenciaTema } from "../lib/tema.ts"
+import { AppTabBar, ESCOLHA, PersonAvatar, Screen } from "../ui/shell.tsx"
 import { ChavesPix } from "./chaves-pix.tsx"
 
 const RODAPE: Record<EstadoAvisos, string> = {
@@ -32,6 +34,7 @@ export function Ajustes() {
   const [ocupado, setOcupado] = React.useState(false)
   const [confirmarCodigo, setConfirmarCodigo] = React.useState(false)
   const [codigoNovo, setCodigoNovo] = React.useState<string | null>(null)
+  const [tema, setTema] = React.useState<PreferenciaTema>(lerPreferencia)
 
   React.useEffect(() => {
     estadoAvisos().then(setEstado, () => setEstado("sem-suporte"))
@@ -84,6 +87,28 @@ export function Ajustes() {
             <p className="text-sm text-muted-foreground">Este aparelho entra como {PESSOAS[sessao.pessoa].nome}.</p>
           </div>
         </Card>
+
+        <ListGroup title="Aparência" footer="Aparelho segue o que o celular usar: abre no escuro e vai ao claro quando ele estiver no claro." className="[&_ul]:shadow-wc">
+          <li className="px-4 py-3">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={2}
+              value={tema}
+              onValueChange={(x) => {
+                if (!x) return
+                setTema(x as PreferenciaTema)
+                escolherTema(x as PreferenciaTema)
+              }}
+              aria-label="Tema do app"
+              className="w-full"
+            >
+              <ToggleGroupItem value="sistema" className={ESCOLHA}><SmartphoneIcon aria-hidden /> Aparelho</ToggleGroupItem>
+              <ToggleGroupItem value="claro" className={ESCOLHA}><SunIcon aria-hidden /> Claro</ToggleGroupItem>
+              <ToggleGroupItem value="escuro" className={ESCOLHA}><MoonIcon aria-hidden /> Escuro</ToggleGroupItem>
+            </ToggleGroup>
+          </li>
+        </ListGroup>
 
         <ListGroup title="Avisos" footer={`Receba um aviso no celular quando ${parceiro} pagar uma conta.${estado ? ` ${RODAPE[estado]}` : ""}`} className="[&_ul]:shadow-wc">
           <ListRow
