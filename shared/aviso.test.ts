@@ -28,4 +28,12 @@ describe("textoDoAviso", () => {
     })
     expect(textoDoAviso({ tipo: "apontada", de: "fernando", conta: "Água", valor: null, dividida: false, mes: "2026-12" }).corpo).toBe("Sem valor ainda · dezembro")
   })
+  it("conta do outro editada ou apagada", () => {
+    expect(nbsp(textoDoAviso({ tipo: "alterada", de: "fernanda", conta: "Luz", valor: 13000, mes: "2026-12", acao: "editou" }))).toMatchObject({
+      titulo: "Fernanda editou Luz", corpo: "R$ 130,00 · dezembro", url: "/contas?mes=2026-12",
+    })
+    expect(textoDoAviso({ tipo: "alterada", de: "fernando", conta: "Água", valor: 5000, mes: "2026-12", acao: "apagou" })).toMatchObject({
+      titulo: "Fernando apagou Água", corpo: "Saiu da sua lista · dezembro",
+    })
+  })
 })

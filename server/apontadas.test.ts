@@ -66,6 +66,42 @@ describe("conta apontada para a outra pessoa pagar", () => {
     expect(enviados).toEqual([])
     expect((await contas("fernanda")).map((x) => x.id)).not.toContain(c.id)
   })
+  it("o outro edita a conta: muda o valor, mantém quem criou e avisa quem paga", async () => {
+    const c = await criar({ descricao: "Condomínio", pagador: "fernando" }, "fernando")
+    enviados.length = 0
+    const r = await t.req(`/api/contas/${c.id}`, { method: "PATCH", pessoa: "fernanda", json: { valorCentavos: 45000, vencimentoDia: 15 } })
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ valorCentavos: 45000, vencimentoDia: 15, pagador: "fernando", criadoPor: "fernando" })
+    await esperarAvisos()
+    expect(enviados.map((e) => e.endpoint)).toEqual(["https://push/fernando"])
+    expect(JSON.parse(enviados[0].payload).titulo).toBe("Fernanda editou Condomínio")
+    // Pagar continua só de quem paga.
+    expect((await pagar(c.id, "fernanda")).status).toBe(403)
+  })
+  it("salvar sem mudar nada não avisa; editar a própria conta também não", async () => {
+    const c = await criar({ descricao: "Academia", pagador: "fernanda" }, "fernanda")
+    enviados.length = 0
+    expect((await t.req(`/api/contas/${c.id}`, { method: "PATCH", pessoa: "fernando", json: {} })).status).toBe(200)
+    expect((await t.req(`/api/contas/${c.id}`, { method: "PATCH", pessoa: "fernanda", json: { valorCentavos: 9900 } })).status).toBe(200)
+    await esperarAvisos()
+    expect(enviados).toEqual([])
+  })
+  it("passar a minha conta para o outro avisa como conta apontada; apagar a do outro avisa também", async () => {
+    const c = await criar({ descricao: "Streaming", pagador: "fernando" }, "fernando")
+    enviados.length = 0
+    expect((await t.req(`/api/contas/${c.id}`, { method: "PATCH", pessoa: "fernando", json: { pagador: "fernanda" } })).status).toBe(200)
+    await esperarAvisos()
+    expect(enviados.map((e) => JSON.parse(e.payload).titulo)).toEqual(["Fernando pôs Streaming para você pagar"])
+    enviados.length = 0
+    expect((await t.req(`/api/contas/${c.id}`, { method: "DELETE", pessoa: "fernando" })).status).toBe(204)
+    await esperarAvisos()
+    expect(enviados.map((e) => [e.endpoint, JSON.parse(e.payload).titulo])).toEqual([["https://push/fernanda", "Fernando apagou Streaming"]])
+  })
+  it("particular do outro continua invisível: nem edita nem apaga", async () => {
+    const c = await criar({ descricao: "Segredo", particular: true }, "fernanda")
+    expect((await t.req(`/api/contas/${c.id}`, { method: "PATCH", pessoa: "fernando", json: { valorCentavos: 1 } })).status).toBe(404)
+    expect((await t.req(`/api/contas/${c.id}`, { method: "DELETE", pessoa: "fernando" })).status).toBe(404)
+  })
   it("fechar o mês leva quem criou para a cópia", async () => {
     expect((await t.req(`/api/meses/${MES}/fechar`, { method: "POST", pessoa: "fernando" })).status).toBe(200)
     const r = (await (await t.req(`/api/meses/2027-04`, { pessoa: "fernanda" })).json()) as { contas: C[] }

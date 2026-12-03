@@ -5,6 +5,7 @@ export type EventoAviso =
   | { tipo: "pagamento"; quem: Pessoa; conta: string; valor: number; restante: number | null; mes: string }
   | { tipo: "acerto"; de: Pessoa; para: Pessoa; valor: number; mes: string }
   | { tipo: "apontada"; de: Pessoa; conta: string; valor: number | null; dividida: boolean; mes: string }
+  | { tipo: "alterada"; de: Pessoa; conta: string; valor: number | null; mes: string; acao: "editou" | "apagou" }
   | { tipo: "teste" }
 
 export type Aviso = { titulo: string; corpo: string; url: string; tag: string }
@@ -32,6 +33,14 @@ export function textoDoAviso(e: EventoAviso): Aviso {
       corpo: [e.valor ? (e.dividida ? `Sua parte: ${brl(e.valor)}` : brl(e.valor)) : "Sem valor ainda", nomeDoMes(e.mes)].join(" · "),
       url: `/contas?mes=${e.mes}`,
       tag: `apontada-${e.mes}-${e.conta}`,
+    }
+  }
+  if (e.tipo === "alterada") {
+    return {
+      titulo: `${PESSOAS[e.de].nome} ${e.acao} ${e.conta}`,
+      corpo: [e.acao === "apagou" ? "Saiu da sua lista" : e.valor ? brl(e.valor) : "Sem valor ainda", nomeDoMes(e.mes)].join(" · "),
+      url: `/contas?mes=${e.mes}`,
+      tag: `alterada-${e.mes}-${e.conta}`,
     }
   }
   return { titulo: "Avisos ligados", corpo: "É assim que os avisos do Nós Dois vão chegar.", url: "/ajustes", tag: "teste" }

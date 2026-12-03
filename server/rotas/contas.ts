@@ -1,14 +1,13 @@
 import { Hono } from "hono"
 import { dividir, mesValido } from "../../shared/dinheiro.ts"
-import { outra, PESSOAS, type Divisao, type ErroCampo, type NovaConta, type Pessoa, type Repeticao } from "../../shared/tipos.ts"
+import type { EventoAviso } from "../../shared/aviso.ts"
+import { outra, type Conta, type Divisao, type ErroCampo, type NovaConta, type Pessoa, type Repeticao } from "../../shared/tipos.ts"
 import type { Ambiente } from "../auth.ts"
 import { UUID, erroCampo, lerJson, mesFechado } from "../http.ts"
 import type { Deps } from "../index.ts"
 import { avisarParceiro } from "../push.ts"
 import { buscarConta, divisaoParaBanco, inserirConta, repeticaoParaBanco } from "../repo.ts"
 
-const dono = (c: { pagador: Pessoa }, pessoa: Pessoa) => c.pagador === pessoa
-const soODono = (c: { pagador: Pessoa }) => ({ mensagem: `Só ${PESSOAS[c.pagador].nome} mexe nesta conta.` })
 
 const inteiro = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max
 const erro = (campo: string, mensagem: string): ErroCampo => ({ campo, mensagem })
@@ -66,6 +65,22 @@ export function rotasContas(deps: Deps) {
   const { sql } = deps
   const r = new Hono<Ambiente>()
 
+  /** Conta do outro (antes ou depois) mudou ou foi apagada: avisa o outro. Sem await: nunca atrasa a resposta. */
+  function avisarMudanca(eu: Pessoa, antes: Conta, depois: NovaConta | null) {
+    if (antes.particular || depois?.particular) return
+    const outro = outra(eu)
+    if (antes.pagador !== outro && depois?.pagador !== outro) return
+    let e: EventoAviso
+    if (!depois) e = { tipo: "alterada", de: eu, conta: antes.descricao, valor: antes.valorCentavos, mes: antes.mes, acao: "apagou" }
+    // Passei a minha conta para o outro pagar: é o mesmo aviso de quando se cria assim.
+    else if (antes.pagador === eu) e = { tipo: "apontada", de: eu, conta: depois.descricao, valor: depois.valorCentavos, dividida: false, mes: depois.mes }
+    else if (antes.descricao === depois.descricao && antes.valorCentavos === depois.valorCentavos && antes.mes === depois.mes
+      && antes.vencimentoDia === depois.vencimentoDia && antes.pagador === depois.pagador && antes.repeticao.tipo === depois.repeticao.tipo
+      && JSON.stringify(antes.divisao) === JSON.stringify(depois.divisao) && antes.origemId === depois.origemId) return
+    else e = { tipo: "alterada", de: eu, conta: depois.descricao, valor: depois.valorCentavos, mes: depois.mes, acao: "editou" }
+    void avisarParceiro(sql, deps.enviarPush, eu, e).catch(() => {})
+  }
+
   r.post("/", async (c) => {
     const b = await lerJson(c)
     if (!b) return erroCampo(c, "corpo", "Corpo inválido.")
@@ -107,7 +122,7 @@ export function rotasContas(deps: Deps) {
     if (!atual || atual.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
     const b = await lerJson(c)
     if (!b) return erroCampo(c, "corpo", "Corpo inválido.")
-    if (atual.grupoId && !dono(atual, c.get("pessoa"))) return c.json(soODono(atual), 403)
+    // Contas do casal: qualquer um dos dois edita (particular do outro nem chega aqui: 404). Pagar continua só de quem paga.
     const { id: _i, pagamentos: _p, parteFernando: _a, parteFernanda: _b, excluida: _e, grupoId: _g, ...base } = atual
     const n = validarNovaConta({ ...base, ...b })
     if ("campo" in n) return c.json(n, 422)
@@ -126,6 +141,7 @@ export function rotasContas(deps: Deps) {
       parcelas_total = ${rep.parcelas_total}, divisao = ${d.divisao}, divisao_param = ${d.divisao_param},
       parte_fernando_centavos = ${p.parteFernando}, parte_fernanda_centavos = ${p.parteFernanda}, particular = ${n.particular}
       where id = ${id}`
+    avisarMudanca(c.get("pessoa"), atual, n)
     return c.json(await buscarConta(sql, id))
   })
 
@@ -133,9 +149,9 @@ export function rotasContas(deps: Deps) {
     const id = c.req.param("id")
     const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual || atual.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
-    if (atual.grupoId && !dono(atual, c.get("pessoa"))) return c.json(soODono(atual), 403)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)
     await sql`update conta set excluida_em = now() where id = ${id}`
+    avisarMudanca(c.get("pessoa"), atual, null)
     return c.body(null, 204)
   })
 
@@ -143,7 +159,6 @@ export function rotasContas(deps: Deps) {
     const id = c.req.param("id")
     const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual) return c.json({ mensagem: "conta não encontrada" }, 404)
-    if (atual.grupoId && !dono(atual, c.get("pessoa"))) return c.json(soODono(atual), 403)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)
     await sql`update conta set excluida_em = null where id = ${id}`
     return c.json(await buscarConta(sql, id))
