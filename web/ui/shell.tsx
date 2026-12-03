@@ -119,7 +119,8 @@ export function MonthSwitcher({ mes, onChange, className }: { mes: string; onCha
 
 export type Aba = "inicio" | "contas" | "resumo" | "ajustes"
 
-export function AppTabBar({ ativa, mes }: { ativa: Aba; mes?: string }) {
+/** `particular`: o "+" abre a Nova conta já como particular (aba Particular em Contas). */
+export function AppTabBar({ ativa, mes, particular }: { ativa: Aba; mes?: string; particular?: boolean }) {
   const q = mes ? `?mes=${mes}` : ""
   const item = (to: string, aba: Aba | null, icon: React.ReactNode, label: string, raised = false) => (
     <TabBarItem asChild active={aba !== null && ativa === aba} raised={raised} icon={icon} label={label}>
@@ -130,7 +131,7 @@ export function AppTabBar({ ativa, mes }: { ativa: Aba; mes?: string }) {
     <TabBar fixed minimizeOnScroll aria-label="Navegação principal">
       {item(`/${q}`, "inicio", <HomeIcon />, "Início")}
       {item(`/contas${q}`, "contas", <ListIcon />, "Contas")}
-      {item(`/nova${q}`, null, <PlusIcon />, "Nova conta", true)}
+      {item(`/nova${q}${particular ? `${q ? "&" : "?"}particular=1` : ""}`, null, <PlusIcon />, "Nova conta", true)}
       {item(`/resumo${q}`, "resumo", <PieChartIcon />, "Resumo")}
       {item("/ajustes", "ajustes", <SettingsIcon />, "Ajustes")}
     </TabBar>
