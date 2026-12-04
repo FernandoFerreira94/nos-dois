@@ -52,6 +52,8 @@ export function NovaConta() {
   const [jaPaga, setJaPaga] = React.useState(false)
   // Editar: parte de conta dividida não troca de dono nem divide de novo; conta antiga dividida ainda pode ajustar a divisão.
   const [travada, setTravada] = React.useState(false)
+  // Conta de quem estava pagando quando abri a edição (para avisar que o outro será notificado).
+  const [donoAntes, setDonoAntes] = React.useState<Pessoa | null>(null)
   const [dividirEditavel, setDividirEditavel] = React.useState(!editarId)
   const [pagoEm, setPagoEm] = React.useState(diaDe(new Date()))
   const [pct, setPct] = React.useState(50)
@@ -82,6 +84,7 @@ export function NovaConta() {
       setDescricao(c.descricao)
       setParticular(c.particular)
       setQuem(c.pagador)
+      setDonoAntes(c.pagador)
       setOrigem(c.origemId ?? "")
       setVencimento(c.vencimentoDia ? String(c.vencimentoDia) : "")
       setRepetir(c.repeticao.tipo)
@@ -239,7 +242,13 @@ export function NovaConta() {
             <LockIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span><strong className="font-semibold text-foreground">Conta particular.</strong> Só você vê e paga. {parceiro} não vê e ela fica fora das contas do casal.</span>
           </p>
-        ) : !travada && (
+        ) : travada ? (
+          donoAntes && donoAntes !== eu && (
+            <p className="rounded-2xl bg-muted p-3 text-sm text-muted-foreground">
+              Parte de {parceiro} numa conta dividida. Você pode ajustar; {parceiro} recebe um aviso e continua sendo quem paga.
+            </p>
+          )
+        ) : (
           <div className="grid gap-3">
             {!dividir && <Field>
               <FieldLabel id="quem-label">Quem paga</FieldLabel>
@@ -247,7 +256,7 @@ export function NovaConta() {
                 <ToggleGroupItem value={eu} className={ESCOLHA}><PersonDot pessoa={eu} /> {PESSOAS[eu].nome}</ToggleGroupItem>
                 <ToggleGroupItem value={outra(eu)} className={ESCOLHA}><PersonDot pessoa={outra(eu)} /> {parceiro}</ToggleGroupItem>
               </ToggleGroup>
-              {quem !== eu && <FieldDescription>Vai para a lista de {parceiro}, com o seu nome.</FieldDescription>}
+              {quem !== eu && <FieldDescription>{editarId ? `Fica na lista de ${parceiro}. ${parceiro} recebe um aviso do que você mudar.` : `Vai para a lista de ${parceiro}, com o seu nome.`}</FieldDescription>}
             </Field>}
             {dividirEditavel && !particular && <ListGroup className="[&_ul]:shadow-wc" footer={erroDe("divisao") ?? (dividir ? (editarId ? "Entra no acerto do mês." : `Cada um paga a sua parte, no próprio celular. A parte de ${parceiro} vai para a lista de ${parceiro}.`) : `Fica toda com ${quem === eu ? "você" : parceiro}.`)}>
               <ListRow title={<label htmlFor="dividir">Dividir com {parceiro}</label>} accessory={<Switch id="dividir" size="lg" icons checked={dividir} onCheckedChange={setDividir} />} />

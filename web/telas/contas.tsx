@@ -37,13 +37,12 @@ function ContaRow({ conta, origem, fechado, minha, eu, totalDaConta, onPagar, on
     apontadaPor(conta, eu),
     !minha ? `só ${PESSOAS[conta.pagador].nome} paga` : null,
   ].filter(Boolean).join(" · ")
-  // Cada um paga o que é seu. Quem apontou a conta para o outro também edita e apaga; pagar, só quem paga.
+  // Contas do casal: os dois editam e apagam (o outro recebe aviso). Pagar, só quem paga.
   const aberta = conta.status !== "pago" && !fechado && minha
-  const mexe = minha || (conta.criadoPor === eu && !conta.grupoId)
   return (
     <li className="group/row">
       <SwipeActions
-        trailing={fechado || !mexe ? [] : [
+        trailing={fechado ? [] : [
           ...(aberta ? [{ label: "Pagar", icon: <CheckIcon />, tone: "success" as const, onAction: onPagar }] : []),
           { label: "Editar", icon: <PencilIcon />, tone: "neutral" as const, onAction: onEditar },
           { label: "Excluir", icon: <Trash2Icon />, tone: "danger" as const, destructive: true, onAction: onExcluir },
@@ -189,7 +188,7 @@ export function Contas() {
                     title={(filtro === "particular"
                       ? <span className="inline-flex items-center gap-2"><LockIcon aria-hidden className="size-4" /> Particulares · só você vê</span>
                       : <span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
-                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado || p !== eu ? "" : " · deslize para editar ou excluir"}`}
+                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado ? "" : " · deslize para editar ou excluir"}`}
                   >
                     {lista.map((c) => (
                       <ContaRow

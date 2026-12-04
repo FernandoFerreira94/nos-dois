@@ -60,7 +60,7 @@ describe("conta dividida: uma parte para cada pessoa", () => {
   })
 })
 
-describe("só o dono da parte paga, edita e apaga", () => {
+describe("só o dono da parte paga; os dois editam e apagam", () => {
   const pagar = (id: string, pessoa: string, valor = 1000) =>
     t.req(`/api/contas/${id}/pagamentos`, { method: "POST", pessoa, json: { valorCentavos: valor, pagoEm: "2026-12-10" } })
 
@@ -78,12 +78,16 @@ describe("só o dono da parte paga, edita e apaga", () => {
     expect(depois.find((c) => c.pagador === "fernanda")!.status).toBe("pendente")
     expect((await pagar(dela.id, "fernanda", 200000)).status).toBe(201)
   })
-  it("o outro não edita nem apaga a minha parte", async () => {
+  it("o outro edita e apaga a minha parte, sem trocar quem paga", async () => {
     await criar({ descricao: "Minha parte" })
     const dele = (await doMes("Minha parte")).find((c) => c.pagador === "fernando")!
-    expect((await t.req(`/api/contas/${dele.id}`, { method: "PATCH", pessoa: "fernanda", json: { valorCentavos: 1 } })).status).toBe(403)
-    expect((await t.req(`/api/contas/${dele.id}`, { method: "DELETE", pessoa: "fernanda" })).status).toBe(403)
-    expect((await t.req(`/api/contas/${dele.id}`, { method: "PATCH", pessoa: "fernando", json: { valorCentavos: 150000 } })).status).toBe(200)
+    const editada = await t.req(`/api/contas/${dele.id}`, { method: "PATCH", pessoa: "fernanda", json: { valorCentavos: 150000 } })
+    expect(editada.status).toBe(200)
+    expect(await editada.json()).toMatchObject({ valorCentavos: 150000, pagador: "fernando" })
+    const trocar = await t.req(`/api/contas/${dele.id}`, { method: "PATCH", pessoa: "fernanda", json: { pagador: "fernanda" } })
+    expect(trocar.status).toBe(422)
+    expect((await t.req(`/api/contas/${dele.id}`, { method: "DELETE", pessoa: "fernanda" })).status).toBe(204)
+    expect((await t.req(`/api/contas/${dele.id}/restaurar`, { method: "POST", pessoa: "fernanda" })).status).toBe(200)
   })
   it("a parte não pode ser dividida de novo nem passada para o outro", async () => {
     await criar({ descricao: "Travada" })
