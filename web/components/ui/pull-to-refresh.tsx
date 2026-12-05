@@ -5,12 +5,29 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { animateSpring, haptic, prefersReducedMotion, rubberband } from "@/lib/gesture"
 
-// Novo (o shadcn não tem): puxar para atualizar do iOS, sem dependência. Área rolável própria (overscroll contido,
-// a página não quica junto). Puxar no topo estica com o elástico do UIScrollView; os 8 raios do spinner do iOS
-// acendem conforme a distância, e ao passar do limite há resposta tátil e o spinner gira. Soltar segura a lista
-// na altura do spinner até `onRefresh` resolver, depois volta com a mola do tema. Variante `arc` (Material).
-// Anuncia "Atualizando…" e "Atualizado" (aria-live). Alternativa ao gesto (WCAG 2.5.7): `controlRef.current.refresh()`
-// num botão Atualizar. RN/Expo: <RefreshControl refreshing onRefresh /> em ScrollView/FlatList.
+// Novo (o shadcn não tem): puxar para atualizar do iOS, sem dependência. A lista rola com a página (a barra e a
+// tab bar observam essa rolagem). O puxão só sequestra o gesto no topo: sem altura limitada, o miolo cresce com
+// o conteúdo e o scrollTop dele fica em 0 — tratar isso como "topo" engole o dedo que volta para cima.
+// Puxar no topo estica com o elástico do UIScrollView; os 8 raios do spinner do iOS acendem conforme a distância,
+// e ao passar do limite há resposta tátil e o spinner gira. Soltar segura a lista na altura do spinner até
+// `onRefresh` resolver, depois volta com a mola do tema. Variante `arc` (Material). Anuncia "Atualizando…" e
+// "Atualizado" (aria-live). Alternativa ao gesto (WCAG 2.5.7): `controlRef.current.refresh()` num botão Atualizar.
+// RN/Expo: <RefreshControl refreshing onRefresh /> em ScrollView/FlatList.
+
+const SCROLLPORT = /(auto|scroll|overlay)/
+
+/** Distância do topo na rolagem que o dedo move. Só conta um elemento se ele for
+ *  um scrollport de verdade: `scrollHeight` maior que a caixa, com overflow visível,
+ *  não rola — e tratar isso como topo engole o gesto de voltar para cima. */
+function rolagemAtual(el: HTMLElement): number {
+  const sobra = (node: HTMLElement) => SCROLLPORT.test(getComputedStyle(node).overflowY) && node.scrollHeight - node.clientHeight > 1
+  let topo = 0
+  if (sobra(el)) topo = el.scrollTop
+  for (let p = el.parentElement; p && topo <= 0; p = p.parentElement) {
+    if (sobra(p)) topo = p.scrollTop
+  }
+  return Math.max(topo, window.scrollY || 0, document.scrollingElement?.scrollTop || 0)
+}
 
 export type PullToRefreshHandle = { refresh: () => Promise<void> }
 
@@ -86,7 +103,8 @@ function PullToRefresh({
   React.useEffect(() => () => stop.current(), [])
 
   const start = (clientY: number, id: number | "touch") => {
-    if (disabled || busy.current || (scrollRef.current?.scrollTop ?? 1) > 0) return
+    const el = scrollRef.current
+    if (!el || disabled || busy.current || rolagemAtual(el) > 0) return
     stop.current()
     pull.current = { sy: clientY - (y.current > 0 ? y.current : 0), id, armed: false }
   }
@@ -97,7 +115,8 @@ function PullToRefresh({
     const el = scrollRef.current
     if (!p || !el) return false
     const dy = clientY - p.sy
-    if (dy <= 0 || el.scrollTop > 0) {
+    // Dedo para cima, ou a página já rolou: solta o gesto para a rolagem nativa (inclusive voltar para cima).
+    if (dy <= 0 || rolagemAtual(el) > 0) {
       if (y.current) render(0)
       if (dy < -4) pull.current = null
       return false
@@ -147,7 +166,7 @@ function PullToRefresh({
   const spinning = state === "refreshing" || (state === "armed" && !prefersReducedMotion())
 
   return (
-    <div data-slot="pull-to-refresh" data-state={state} className={cn("relative isolate overflow-hidden", className)} {...props}>
+    <div data-slot="pull-to-refresh" data-state={state} className={cn("relative isolate overflow-clip", className)} {...props}>
       <div
         ref={indicatorRef}
         aria-hidden
@@ -172,7 +191,7 @@ function PullToRefresh({
         }}
         onPointerUp={(e) => pull.current?.id === e.pointerId && end()}
         onPointerCancel={(e) => pull.current?.id === e.pointerId && end()}
-        className="relative z-10 h-full overflow-y-auto overscroll-y-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        className="relative z-10 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
       >
         <div ref={contentRef} data-slot="pull-to-refresh-content" className="min-h-full bg-background will-change-transform">
           {children}
