@@ -197,7 +197,10 @@ test("conta apontada para a Fernanda: os dois veem quem criou e só ela paga", a
 
   await entrar(page, "fernanda")
   await page.goto("/?mes=2027-07")
-  await expect(page.getByText("criada por Fernando")).toBeVisible()
+  // Fixas e parcelas de outros meses também chegam a julho: a lista do Início pode vir resumida.
+  const verTodas = page.getByRole("button", { name: /^Ver todas/ })
+  if (await verTodas.isVisible()) await verTodas.click()
+  await expect(page.getByRole("button", { name: /^Farmácia criada por Fernando/ })).toBeVisible()
   await page.screenshot({ path: ".screens/inicio-apontada.png", fullPage: true })
   await page.goto("/contas?mes=2027-07")
   const dela = page.getByRole("button", { name: /^Farmácia\b/ })
@@ -274,3 +277,22 @@ test("nova conta: repetir uma conta recente preenche tudo", async ({ page }) => 
 async function request_zerar(page: Page) {
   await page.request.post("/__e2e/zerar")
 }
+
+test("pagou por engano: na edição volta para não paga", async ({ page }) => {
+  await entrar(page)
+  await page.goto("/nova?mes=2027-09")
+  await page.getByLabel("Valor", { exact: true }).fill("4500")
+  await page.getByLabel("Descrição").fill("Padaria")
+  await page.getByLabel("Já está paga").click()
+  const criada = page.waitForResponse((r) => r.url().endsWith("/api/contas") && r.request().method() === "POST")
+  await page.getByRole("button", { name: "Salvar conta" }).click()
+  const { id } = (await (await criada).json()) as { id: string }
+  await expect(page.getByRole("button", { name: /^Padaria\b/ })).toContainText("Pago")
+  await page.goto(`/nova?mes=2027-09&editar=${id}`)
+  await expect(page.getByText(/Paga · R\$/)).toBeVisible()
+  await page.screenshot({ path: ".screens/editar-paga.png", fullPage: true })
+  await page.getByRole("button", { name: "Marcar como não paga" }).click()
+  await expect(page.getByText("Padaria voltou para não paga").first()).toBeVisible()
+  await page.goto("/contas?mes=2027-09")
+  await expect(page.getByRole("button", { name: /^Padaria\b/ })).toContainText("Pendente")
+})
