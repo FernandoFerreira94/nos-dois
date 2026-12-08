@@ -7,6 +7,7 @@ import { UUID, erroCampo, lerJson, mesFechado } from "../http.ts"
 import type { Deps } from "../index.ts"
 import { avisarParceiro } from "../push.ts"
 import { buscarConta, divisaoParaBanco, inserirConta, repeticaoParaBanco } from "../repo.ts"
+import { apagarComFuturas, propagarEdicao, restaurarComFuturas } from "../recorrentes.ts"
 
 
 const inteiro = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max
@@ -136,11 +137,15 @@ export function rotasContas(deps: Deps) {
     if ("campo" in p) return c.json(p, 422)
     const d = divisaoParaBanco(n.divisao)
     const rep = repeticaoParaBanco(n.repeticao)
-    await sql`update conta set mes = ${n.mes}, descricao = ${n.descricao}, valor_centavos = ${n.valorCentavos}, pagador_id = ${n.pagador},
+    await sql.begin(async (tx) => {
+      await tx`update conta set mes = ${n.mes}, descricao = ${n.descricao}, valor_centavos = ${n.valorCentavos}, pagador_id = ${n.pagador},
       origem_id = ${n.origemId}, vencimento_dia = ${n.vencimentoDia}, tipo = ${rep.tipo}, parcela_atual = ${rep.parcela_atual},
       parcelas_total = ${rep.parcelas_total}, divisao = ${d.divisao}, divisao_param = ${d.divisao_param},
       parte_fernando_centavos = ${p.parteFernando}, parte_fernanda_centavos = ${p.parteFernanda}, particular = ${n.particular}
       where id = ${id}`
+      // Fixa ou parcelada: as cópias dos próximos meses ainda sem pagamento seguem a edição.
+      if (n.mes === atual.mes && (atual.repeticao.tipo !== "avulsa" || n.repeticao.tipo !== "avulsa")) await propagarEdicao(tx, id)
+    })
     avisarMudanca(c.get("pessoa"), atual, n)
     return c.json(await buscarConta(sql, id))
   })
@@ -150,7 +155,7 @@ export function rotasContas(deps: Deps) {
     const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual || atual.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)
-    await sql`update conta set excluida_em = now() where id = ${id}`
+    await sql.begin((tx) => apagarComFuturas(tx, id))
     avisarMudanca(c.get("pessoa"), atual, null)
     return c.body(null, 204)
   })
@@ -160,7 +165,7 @@ export function rotasContas(deps: Deps) {
     const atual = UUID.test(id) ? await buscarConta(sql, id, c.get("pessoa")) : null
     if (!atual) return c.json({ mensagem: "conta não encontrada" }, 404)
     if (await mesFechado(sql, atual.mes)) return c.json({ mensagem: "mês fechado" }, 409)
-    await sql`update conta set excluida_em = null where id = ${id}`
+    await sql.begin((tx) => restaurarComFuturas(tx, id))
     return c.json(await buscarConta(sql, id))
   })
 

@@ -36,3 +36,16 @@ export async function pagarRapido(conta: ContaComStatus, catalogo: Catalogo | un
     capsule.error((e as ErroApi).mensagem)
   }
 }
+
+/** Volta a conta para "não paga" (apaga os pagamentos dela). Só quem paga, com o mês aberto. */
+export async function marcarNaoPaga(conta: Pick<ContaComStatus, "id" | "descricao">, aoMudar: () => unknown): Promise<boolean> {
+  try {
+    await api(`/api/contas/${conta.id}/pagamentos`, { method: "DELETE" })
+    await aoMudar()
+    capsule.show({ title: `${conta.descricao} voltou para não paga`, duration: 4000 })
+    return true
+  } catch (e) {
+    capsule.error((e as ErroApi).mensagem)
+    return false
+  }
+}

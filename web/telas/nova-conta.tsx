@@ -1,5 +1,5 @@
 import * as React from "react"
-import { HistoryIcon, LockIcon, XIcon } from "lucide-react"
+import { HistoryIcon, LockIcon, Undo2Icon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { capsule, CapsuleToastHost } from "@/components/ui/capsule-toast"
@@ -22,6 +22,7 @@ import { navegar, useLocal } from "../lib/navegacao.ts"
 import { sessaoAtual } from "../lib/sessao.ts"
 import { recarregarCatalogo, useCatalogo } from "../lib/use-catalogo.ts"
 import { sugestoesDeContas, type Sugestao } from "../lib/agilizar.ts"
+import { marcarNaoPaga } from "../lib/pagar-rapido.ts"
 import { ESCOLHA, Link, MonthSwitcher, PersonDot, Screen } from "../ui/shell.tsx"
 
 type TipoDivisao = "50_50" | "percentual" | "valor"
@@ -63,6 +64,9 @@ export function NovaConta() {
   // Contas recentes (este mês e o anterior) para repetir com um toque.
   const [recentes, setRecentes] = React.useState<{ todas: ContaComStatus[]; doMes: ContaComStatus[] }>({ todas: [], doMes: [] })
   const [modelo, setModelo] = React.useState<string | null>(null)
+  // Editar: o que já foi pago nesta conta (para poder voltar a "não paga").
+  const [pago, setPago] = React.useState<{ centavos: number; em: string; pagador: Pessoa } | null>(null)
+  const [desfazendo, setDesfazendo] = React.useState(false)
 
   React.useEffect(() => {
     if (editarId) return
@@ -82,6 +86,7 @@ export function NovaConta() {
       setTravada(!!c.grupoId)
       setDividirEditavel(c.divisao.tipo !== "nenhuma")
       setDescricao(c.descricao)
+      setPago(c.pagamentos.length ? { centavos: c.pagamentos.reduce((n, p) => n + p.valorCentavos, 0), em: c.pagamentos[c.pagamentos.length - 1].pagoEm, pagador: c.pagador } : null)
       setParticular(c.particular)
       setQuem(c.pagador)
       setDonoAntes(c.pagador)
@@ -357,6 +362,37 @@ export function NovaConta() {
                 accessory={<Input id="pago-em" type="date" value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} className="h-(--wc-mobile-control-md) w-44 rounded-2xl" />}
               />
             )}
+          </ListGroup>
+        )}
+
+        {editarId && pago && (
+          <ListGroup
+            title="Pagamento"
+            className="[&_ul]:shadow-wc"
+            footer={pago.pagador === eu ? "Pagou por engano? Volte a conta para não paga." : `Só ${PESSOAS[pago.pagador].nome} pode desfazer o pagamento.`}
+          >
+            <ListRow
+              title={`Paga · ${brl(pago.centavos)}`}
+              subtitle={`em ${pago.em.split("-").reverse().join("/")}`}
+              accessory={pago.pagador === eu ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  shape="pill"
+                  loading={desfazendo}
+                  className="h-(--wc-mobile-control-md)"
+                  aria-label="Marcar como não paga"
+                  onClick={async () => {
+                    setDesfazendo(true)
+                    if (await marcarNaoPaga({ id: editarId, descricao }, () => {})) setPago(null)
+                    setDesfazendo(false)
+                  }}
+                >
+                  <Undo2Icon aria-hidden /> Desfazer
+                </Button>
+              ) : undefined}
+            />
           </ListGroup>
         )}
 

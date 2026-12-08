@@ -70,6 +70,17 @@ export function rotasPagamentos(deps: Deps) {
     }
   })
 
+  // Voltar a conta para "não paga": apaga os pagamentos dela (só quem paga, mês aberto).
+  r.delete("/contas/:id/pagamentos", async (c) => {
+    const contaId = c.req.param("id")
+    const conta = UUID.test(contaId) ? await buscarConta(sql, contaId, c.get("pessoa")) : null
+    if (!conta || conta.excluida) return c.json({ mensagem: "conta não encontrada" }, 404)
+    if (conta.pagador !== c.get("pessoa")) return c.json({ mensagem: `Só ${PESSOAS[conta.pagador].nome} pode desfazer este pagamento.` }, 403)
+    if (await mesFechado(sql, conta.mes)) return c.json({ mensagem: "mês fechado" }, 409)
+    await sql`delete from pagamento where conta_id = ${contaId}`
+    return c.body(null, 204)
+  })
+
   r.delete("/pagamentos/:id", async (c) => {
     const id = c.req.param("id")
     if (!UUID.test(id)) return c.json({ mensagem: "pagamento não encontrado" }, 404)

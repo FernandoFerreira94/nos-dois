@@ -1,10 +1,11 @@
 import { Hono } from "hono"
-import { acertoDoMes, acertoPendente, mesSeguinte, mesValido, statusConta, totaisDoMes } from "../../shared/dinheiro.ts"
+import { acertoDoMes, acertoPendente, mesDe, mesSeguinte, mesValido, statusConta, totaisDoMes } from "../../shared/dinheiro.ts"
 import { outra, type ResumoMes } from "../../shared/tipos.ts"
 import type { Ambiente } from "../auth.ts"
 import { erroCampo } from "../http.ts"
 import type { Deps } from "../index.ts"
 import { contasDoMes } from "../repo.ts"
+import { copiarRecorrentes, garantirRecorrentes } from "../recorrentes.ts"
 
 export function rotasMeses(deps: Deps) {
   const { sql } = deps
@@ -14,6 +15,8 @@ export function rotasMeses(deps: Deps) {
     const mes = c.req.param("mes")
     if (!mesValido(mes)) return erroCampo(c, "mes", "Mês inválido.")
     const eu = c.get("pessoa")
+    // Fixas e parcelas dos meses anteriores aparecem aqui, cada uma com o seu pago/não pago.
+    await garantirRecorrentes(sql, mes, mesDe(deps.agora()))
     const visiveis = await contasDoMes(sql, mes, eu)
     // Particulares ficam fora das contas do casal: total, divisão, categorias e acerto.
     const contas = visiveis.filter((k) => !k.particular)
@@ -52,22 +55,10 @@ export function rotasMeses(deps: Deps) {
     if (!mesValido(mes)) return erroCampo(c, "mes", "Mês inválido.")
     const seguinte = mesSeguinte(mes)
     const copiadas = await sql.begin(async (tx) => {
-      // Fixas e parcelas não terminadas vão para o mês seguinte, sem pagamentos. Idempotente por (origem_conta_id, mes).
-      const novas = await tx`
-        insert into conta (mes, descricao, valor_centavos, pagador_id, origem_id, vencimento_dia, tipo, parcela_atual, parcelas_total,
-          divisao, divisao_param, parte_fernando_centavos, parte_fernanda_centavos, origem_conta_id, valor_variavel, grupo_id, particular, criado_por)
-        select ${seguinte}, descricao, case when valor_variavel then null else valor_centavos end, pagador_id, origem_id, vencimento_dia, tipo,
-          case when tipo = 'parcelada' then parcela_atual + 1 end, parcelas_total,
-          divisao, divisao_param,
-          case when valor_variavel then 0 else parte_fernando_centavos end, case when valor_variavel then 0 else parte_fernanda_centavos end,
-          id, valor_variavel, grupo_id, particular, criado_por
-        from conta
-        where mes = ${mes} and excluida_em is null
-          and (tipo = 'fixa' or (tipo = 'parcelada' and parcela_atual < parcelas_total))
-        on conflict (origem_conta_id, mes) do nothing
-        returning id`
+      // Fixas e parcelas não terminadas vão para o mês seguinte, sem pagamentos (se ainda não estiverem lá).
+      const novas = await copiarRecorrentes(tx, mes)
       await tx`insert into mes_fechado (mes) values (${mes}) on conflict (mes) do nothing`
-      return novas.length
+      return novas
     })
     return c.json({ copiadas, mesSeguinte: seguinte })
   })

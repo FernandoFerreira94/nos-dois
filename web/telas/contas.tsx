@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CheckIcon, LockIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, LockIcon, PencilIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -21,12 +21,12 @@ import { useMes } from "../lib/use-mes.ts"
 import { EsqueletoCartoes, ErroCarregar } from "../ui/estados.tsx"
 import { AppTabBar, BotaoPagar, Link, MonthSwitcher, PersonDot, Screen, StatusBadges } from "../ui/shell.tsx"
 import { apontadaPor, ordenarAPagar, prazoDe, textoPrazo } from "../lib/agilizar.ts"
-import { pagarRapido, podePagarRapido } from "../lib/pagar-rapido.ts"
+import { marcarNaoPaga, pagarRapido, podePagarRapido } from "../lib/pagar-rapido.ts"
 import { PartesDaConta } from "../ui/partes.tsx"
 import { PagarSheet } from "./pagar-sheet.tsx"
 
-function ContaRow({ conta, origem, fechado, minha, eu, totalDaConta, onPagar, onPagarRapido, onEditar, onExcluir }: {
-  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; eu: Pessoa; totalDaConta?: number; onPagar: () => void; onPagarRapido: () => Promise<unknown>; onEditar: () => void; onExcluir: () => void
+function ContaRow({ conta, origem, fechado, minha, eu, totalDaConta, onPagar, onPagarRapido, onNaoPaga, onEditar, onExcluir }: {
+  conta: ContaComStatus; origem?: string; fechado: boolean; minha: boolean; eu: Pessoa; totalDaConta?: number; onPagar: () => void; onPagarRapido: () => Promise<unknown>; onNaoPaga: () => void; onEditar: () => void; onExcluir: () => void
 }) {
   const r = conta.repeticao
   const sub = [
@@ -39,11 +39,14 @@ function ContaRow({ conta, origem, fechado, minha, eu, totalDaConta, onPagar, on
   ].filter(Boolean).join(" · ")
   // Contas do casal: os dois editam e apagam (o outro recebe aviso). Pagar, só quem paga.
   const aberta = conta.status !== "pago" && !fechado && minha
+  // Paga (ou com parte paga) por engano: quem paga volta para "não paga".
+  const desfazivel = conta.pagamentos.length > 0 && !fechado && minha
   return (
     <li className="group/row">
       <SwipeActions
         trailing={fechado ? [] : [
           ...(aberta ? [{ label: "Pagar", icon: <CheckIcon />, tone: "success" as const, onAction: onPagar }] : []),
+          ...(desfazivel ? [{ label: "Não paga", icon: <Undo2Icon />, tone: "warning" as const, onAction: onNaoPaga }] : []),
           { label: "Editar", icon: <PencilIcon />, tone: "neutral" as const, onAction: onEditar },
           { label: "Excluir", icon: <Trash2Icon />, tone: "danger" as const, destructive: true, onAction: onExcluir },
         ]}
@@ -188,7 +191,7 @@ export function Contas() {
                     title={(filtro === "particular"
                       ? <span className="inline-flex items-center gap-2"><LockIcon aria-hidden className="size-4" /> Particulares · só você vê</span>
                       : <span className="inline-flex items-center gap-2"><PersonDot pessoa={p} /> {PESSOAS[p].nome}</span>) as unknown as string}
-                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado ? "" : " · deslize para editar ou excluir"}`}
+                    footer={`Total ${brl(lista.reduce((n, c) => n + (c.valorCentavos ?? 0), 0))}${fechado ? "" : " · deslize para mais opções"}`}
                   >
                     {lista.map((c) => (
                       <ContaRow
@@ -201,6 +204,7 @@ export function Contas() {
                         totalDaConta={totalDaConta(c)}
                         onPagar={() => { setAPagar(c); setAberto(true) }}
                         onPagarRapido={() => pagarRapido(c, catalogo, recarregar)}
+                        onNaoPaga={() => void marcarNaoPaga(c, recarregar)}
                         onEditar={() => navegar(`/nova?mes=${mes}&editar=${c.id}`)}
                         onExcluir={() => void excluir(c)}
                       />
